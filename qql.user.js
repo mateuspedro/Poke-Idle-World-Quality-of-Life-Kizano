@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.1.1
+// @version      11.1.2
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -728,9 +728,9 @@ function pushWidgetsBelowDock(dockBottom) {
 
             if (!pushedByDock.has(el)) {
                 pushedByDock.set(el, {
-                    marginTop: el.style.marginTop || '',
-                    top: el.style.top || '',
-                    transform: el.style.transform || ''
+                    marginTop: [el.style.getPropertyValue('margin-top'), el.style.getPropertyPriority('margin-top')],
+                    top: [el.style.getPropertyValue('top'), el.style.getPropertyPriority('top')],
+                    transform: [el.style.getPropertyValue('transform'), el.style.getPropertyPriority('transform')]
                 });
             }
 
@@ -754,51 +754,63 @@ function clearDockPushes() {
         document.querySelectorAll(selector).forEach(el => {
             const original = pushedByDock.get(el);
             if (original) {
-                el.style.marginTop = original.marginTop;
-                el.style.top = original.top;
-                el.style.transform = original.transform;
-                if (!original.marginTop) el.style.removeProperty('margin-top');
-                if (!original.top) el.style.removeProperty('top');
-                if (!original.transform) el.style.removeProperty('transform');
+                for (const [property, saved] of Object.entries({
+                    'margin-top': original.marginTop,
+                    top: original.top,
+                    transform: original.transform
+                })) {
+                    if (saved[0]) el.style.setProperty(property, saved[0], saved[1]);
+                    else el.style.removeProperty(property);
+                }
                 pushedByDock.delete(el);
-            } else {
-                el.style.removeProperty('margin-top');
-                el.style.removeProperty('top');
-                el.style.removeProperty('transform');
             }
         });
     });
 }
 
 let dockResizeObserver = null;
+let observedDock = null;
 function observeDockResize() {
     const dock = document.querySelector('nav.game-dock');
-    if (!dock || dockResizeObserver) return;
+    if (!dock || dock === observedDock) return;
+    if (dockResizeObserver) dockResizeObserver.disconnect();
+    observedDock = dock;
     dockResizeObserver = new ResizeObserver(() => {
         if (isDockWrapActive()) {
             requestAnimationFrame(() => {
-                const dockRect = dock.getBoundingClientRect();
-                pushWidgetsBelowDock(dockRect.bottom);
+                if (isDockWrapActive() && dock === observedDock && dock.isConnected) {
+                    pushWidgetsBelowDock(dock.getBoundingClientRect().bottom);
+                }
             });
         }
     });
     dockResizeObserver.observe(dock);
 }
 
+const dockOriginalWidths = new WeakMap();
+
 function applyDockWrapLayout() {
     const dock = document.querySelector('nav.game-dock');
-    if (!dock) return;
-
     const active = isDockWrapActive();
     document.documentElement.classList.toggle('script-dock-wrap', active);
 
     if (!active) {
-        dock.style.removeProperty('max-width');
-        dock.style.removeProperty('width');
+        const savedWidths = dock && dockOriginalWidths.get(dock);
+        if (savedWidths) {
+            for (const [property, saved] of Object.entries(savedWidths)) {
+                if (dock.style.getPropertyValue(property) === saved.applied &&
+                    dock.style.getPropertyPriority(property) === 'important') {
+                    if (saved.value) dock.style.setProperty(property, saved.value, saved.priority);
+                    else dock.style.removeProperty(property);
+                }
+            }
+            dockOriginalWidths.delete(dock);
+        }
         clearDockPushes();
         return;
     }
 
+    if (!dock) return;
     const scroll = dock.querySelector('.dock-scroll');
     if (!scroll) return;
 
@@ -812,13 +824,28 @@ function applyDockWrapLayout() {
     const MAX_COLS_FIT = Math.max(1, Math.floor((window.innerWidth - 24) / CELL));
     const cols = Math.min(count, MAX_COLS_FIT);
     const width = cols * CELL + PADDING;
-    dock.style.setProperty('max-width', `${width}px`, 'important');
-    dock.style.setProperty('width', `${width}px`, 'important');
+    let savedWidths = dockOriginalWidths.get(dock);
+    if (!savedWidths) {
+        savedWidths = {};
+        dockOriginalWidths.set(dock, savedWidths);
+    }
+    for (const property of ['max-width', 'width']) {
+        const value = dock.style.getPropertyValue(property);
+        const priority = dock.style.getPropertyPriority(property);
+        const saved = savedWidths[property];
+        if (!saved || value !== saved.applied || priority !== 'important') {
+            savedWidths[property] = { value, priority, applied: `${width}px` };
+        } else {
+            saved.applied = `${width}px`;
+        }
+        dock.style.setProperty(property, `${width}px`, 'important');
+    }
 
     // Empurra widgets abaixo do dock
     requestAnimationFrame(() => {
-        const dockRect = dock.getBoundingClientRect();
-        pushWidgetsBelowDock(dockRect.bottom);
+        if (isDockWrapActive() && dock.isConnected) {
+            pushWidgetsBelowDock(dock.getBoundingClientRect().bottom);
+        }
     });
 }
 
@@ -2841,17 +2868,17 @@ function isNativeLocked(entry) {
 /* ===== Dock: grade adaptável sem scroll ===== */
 html.script-dock-wrap .game-dock {
     position: fixed !important;
-    right: 8px !important;
+    right: auto !important;
     top: 8px !important;
     bottom: auto !important;
-    left: auto !important;
-    transform: none !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
     height: auto !important;
     max-height: calc(100vh - 16px) !important;
     width: auto !important;
     max-width: min(96vw, 1200px) !important;
+    min-width: 0 !important;
     padding: 6px !important;
-    z-index: 9100 !important;
     background: rgba(20, 16, 10, .92) !important;
     border: 2px solid rgb(120, 90, 40) !important;
     border-radius: 12px !important;

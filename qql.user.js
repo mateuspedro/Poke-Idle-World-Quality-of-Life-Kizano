@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.1.2
+// @version      11.1.3
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -24,6 +24,7 @@
     let latestPokemon = null;
     let latestFamily = null;
     const gameEventWaiters = new Map();
+    const gameEventListeners = new Set();
     const trackedGameSockets = new WeakSet();
     let lastSocketMessageAt = Date.now();
     let lastHuntSocketActivityAt = Date.now();
@@ -69,14 +70,16 @@
         if (!bossMaxLogged) cancelScheduledAutoReconnectReload();
     }
 
-async function loadNativeLocks() {
-    if (locksLoaded) return;
+async function loadNativeLocks(force = false) {
+    if (locksLoaded && !force) return;
     try {
         const data = await gameApiRequest('/api/game/item/lock');
-        itemLockCache = new Set((data?.locked || []).map(String));
+        if (!Array.isArray(data?.locked)) throw new Error('Resposta de cadeados inválida.');
+        itemLockCache = new Set(data.locked.map(String));
         locksLoaded = true;
     } catch (error) {
         console.warn('Falha ao carregar cadeados nativos:', error);
+        if (force) throw error;
     }
 }
 
@@ -93,21 +96,22 @@ function setItemLocked(itemId, locked) {
 async function toggleNativeItemLock(itemId, locked) {
     const result = await gameApiRequest('/api/game/item/lock', {
         method: 'POST',
-        body: JSON.stringify({ itemId: Number(itemId), locked })
+        body: JSON.stringify({ itemId: Number(itemId), locked, from: 'mark' })
     });
-    setItemLocked(itemId, locked);
+    if (!result?.ok || result.locked !== locked) throw new Error('O servidor não confirmou o cadeado do item.');
+    if (Array.isArray(result.lockedItems)) itemLockCache = new Set(result.lockedItems.map(String));
+    else setItemLocked(itemId, locked);
     return result;
 }
 
 async function toggleNativePokemonLock(pokemonId, locked) {
     const result = await gameApiRequest('/api/game/pokemon/lock', {
         method: 'POST',
-        body: JSON.stringify({ id: pokemonId, locked })
+        body: JSON.stringify({ id: pokemonId, locked, from: 'mark' })
     });
-    if (result?.ok) {
-        if (locked) pokemonLockCache.add(String(pokemonId));
-        else pokemonLockCache.delete(String(pokemonId));
-    }
+    if (!result?.ok || result.locked !== locked) throw new Error('O servidor não confirmou o cadeado do Pokémon.');
+    if (locked) pokemonLockCache.add(String(pokemonId));
+    else pokemonLockCache.delete(String(pokemonId));
     return result;
 }
 
@@ -184,6 +188,11 @@ async function toggleNativePokemonLock(pokemonId, locked) {
         if (message?.type === 'family') latestFamily = message;
         if (message?.type === 'pokes') {
             latestPokemon = message.list || [];
+            latestPokemon.forEach(pokemon => {
+                if (typeof pokemon.locked !== 'boolean') return;
+                if (pokemon.locked) pokemonLockCache.add(String(pokemon.id));
+                else pokemonLockCache.delete(String(pokemon.id));
+            });
             if (updateCachedLeaderPokemon(latestPokemon)) {
                 lastMapRenderSignature = '';
                 setTimeout(buildSimpleList, 0);
@@ -200,6 +209,7 @@ async function toggleNativePokemonLock(pokemonId, locked) {
             gameEventWaiters.delete(message.type);
             waiters.forEach(resolve => resolve(message));
         }
+        gameEventListeners.forEach(listener => listener(message));
     }
 
     function trackGameSocket(socket, url = socket?.url) {
@@ -592,6 +602,30 @@ async function toggleNativePokemonLock(pokemonId, locked) {
                 gameEventWaiters.set(type, pending.filter(item => item !== waiter));
                 resolve([]);
             }, timeoutMs);
+        });
+    }
+
+    function requestDepotEvent(type, request, timeoutMs = 5000) {
+        return new Promise((resolve, reject) => {
+            let timer;
+            const remove = (eventType, waiter) => {
+                const remaining = (gameEventWaiters.get(eventType) || []).filter(item => item !== waiter);
+                if (remaining.length) gameEventWaiters.set(eventType, remaining);
+                else gameEventWaiters.delete(eventType);
+            };
+            const finish = (error, message) => {
+                clearTimeout(timer);
+                remove(type, onMessage);
+                remove('error', onError);
+                if (error) reject(error);
+                else resolve(message);
+            };
+            const onMessage = message => finish(null, message);
+            const onError = message => finish(new Error(message?.message || 'O servidor recusou a operação.'));
+            gameEventWaiters.set(type, [...(gameEventWaiters.get(type) || []), onMessage]);
+            gameEventWaiters.set('error', [...(gameEventWaiters.get('error') || []), onError]);
+            timer = setTimeout(() => finish(new Error('O servidor não respondeu. Atualize o Depot antes de tentar novamente.')), timeoutMs);
+            if (!sendGameMessage(request)) finish(new Error('WebSocket do jogo indisponível.'));
         });
     }
 
@@ -1116,37 +1150,24 @@ function applyVisualPreferences() {
     }
 
     async function toggleNativeLock(kind, entry) {
-        const context = getGameContextFromDOM();
-        const id = entry?.id ?? entry?.capturedId ?? entry?.itemId;
         const nextLocked = !isNativeLocked(entry);
         if (kind === 'item') {
             const itemId = Number(entry?.itemId ?? entry?.id);
-            if (!Number.isFinite(itemId)) throw new Error('O item não possui um identificador válido.');
-            await gameApiRequest('/api/game/item/lock', {
-                method: 'POST',
-                body: JSON.stringify({ itemId, locked: nextLocked })
-            });
-            entry.locked = nextLocked;
-            entry.isLocked = nextLocked;
+            if (!Number.isInteger(itemId) || itemId <= 0) throw new Error('O item não possui um identificador válido.');
+            await toggleNativeItemLock(itemId, nextLocked);
             setNativeItemLock(entry.name, nextLocked);
-            return nextLocked;
-        }
-        const candidates = kind === 'pokemon'
-            ? ['togglePokeLock', 'togglePokemonLock', 'setPokeLocked', 'lockPoke']
-            : [];
-        const method = candidates.find(name => typeof context?.[name] === 'function');
-        if (method) {
-            await context[method](id, nextLocked);
         } else {
-            const sent = sendGameMessage({ type: kind === 'pokemon' ? 'poke-lock' : 'item-lock', [kind === 'pokemon' ? 'pokeId' : 'itemId']: id, locked: nextLocked });
-            if (!sent) throw new Error('A ação nativa de cadeado não está disponível.');
+            const id = entry?.id ?? entry?.capturedId;
+            if (!id) throw new Error('O Pokémon não possui um identificador válido.');
+            await toggleNativePokemonLock(id, nextLocked);
         }
         entry.locked = nextLocked;
+        entry.isLocked = nextLocked;
         return nextLocked;
     }
 function isNativeLocked(entry) {
     if (entry?.locked ?? entry?.isLocked ?? entry?.protected ?? entry?.sellLocked) return true;
-    const id = entry?.id ?? entry?.itemId ?? entry?.capturedId;
+    const id = entry?.itemId ?? entry?.id ?? entry?.capturedId;
     if (id == null) return false;
     return itemLockCache.has(String(id)) || pokemonLockCache.has(String(id));
 }
@@ -2075,8 +2096,8 @@ function isNativeLocked(entry) {
             color: rgb(240, 230, 210) !important;
             border-color: rgba(230, 205, 142, .45) !important;
         }
-        .portable-depot-family-tabs { display: inline-flex; gap: 6px; }
-        .portable-depot-backdrop .sell-confirm-title { gap: 6px; }
+        .portable-depot-family-tabs { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+        .portable-depot-backdrop .sell-confirm-title { gap: 6px; flex-wrap: wrap; }
         .portable-depot-backdrop .depot-tab {
             min-height: 34px;
             padding: 7px 8px !important;
@@ -2108,7 +2129,7 @@ function isNativeLocked(entry) {
         .portable-depot-poke-filters {
             flex-basis: 100%;
             display: grid;
-            grid-template-columns: minmax(190px, 2fr) repeat(4, minmax(82px, 1fr)) auto;
+            grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
             gap: 6px;
             padding: 9px;
             background: rgba(255, 255, 255, .02);
@@ -2126,6 +2147,7 @@ function isNativeLocked(entry) {
             border-radius: 8px;
         }
         .portable-depot-item-filters input { min-width: 0; }
+        .portable-depot-poke-filters input, .portable-depot-poke-filters select { min-width: 0; }
         .portable-depot-clear-filters { min-height: 28px; padding: 5px 10px; cursor: pointer; }
         .portable-shop-heading {
             margin: 8px 0 0;
@@ -3006,7 +3028,7 @@ html.script-dock-wrap .ah-panel {
     }
     function getItemProtectionReason(entry) {
         const name = String(entry?.name || '').trim().toLowerCase();
-        if (isNativeLocked(entry) || getNativeItemLocks().some(item => String(item).trim().toLowerCase() === name)) return 'cadeado nativo do Mark de Cerulean';
+        if (isNativeLocked(entry) || (!locksLoaded && getNativeItemLocks().some(item => String(item).trim().toLowerCase() === name))) return 'cadeado nativo do Mark de Cerulean';
         if (getSellLocks().some(item => String(item).trim().toLowerCase() === name)) return 'proteção de venda das configurações do PIW-QOL';
         return '';
     }
@@ -3014,13 +3036,15 @@ html.script-dock-wrap .ah-panel {
         const normalizedName = String(entry?.name || '').trim().toLowerCase();
         const hasLegacyProtection = getSellLocks().some(item => String(item).trim().toLowerCase() === normalizedName);
         const hasNativeProtection = isNativeLocked(entry)
-            || getNativeItemLocks().some(item => String(item).trim().toLowerCase() === normalizedName);
-        if (hasLegacyProtection) removeSellLock(entry.name);
+            || (!locksLoaded && getNativeItemLocks().some(item => String(item).trim().toLowerCase() === normalizedName));
         if (hasNativeProtection) {
             entry.locked = true;
-            return toggleNativeLock('item', entry);
+            await toggleNativeLock('item', entry);
         }
-        if (hasLegacyProtection) return false;
+        if (hasLegacyProtection) {
+            getSellLocks().filter(name => String(name).trim().toLowerCase() === normalizedName).forEach(removeSellLock);
+        }
+        if (hasNativeProtection || hasLegacyProtection) return false;
         return toggleNativeLock('item', entry);
     }
 
@@ -3151,7 +3175,10 @@ html.script-dock-wrap .ah-panel {
         `;
         backdrop.appendChild(modal);
         document.body.appendChild(backdrop);
-        const close = () => backdrop.remove();
+        const close = () => {
+            gameEventListeners.delete(onGameEvent);
+            backdrop.remove();
+        };
         modal.querySelector('.primary-favorite-close').addEventListener('click', close);
         const selected = getPrimaryFavorite();
         const list = modal.querySelector('.primary-favorite-list');
@@ -4821,7 +4848,9 @@ html.script-dock-wrap .ah-panel {
                     <span>📦 Depot</span>
                     <button class="mk-bulk-btn depot-tab active" data-tab="items" type="button" style="margin-left:auto;">Itens</button>
                     <button class="mk-bulk-btn depot-tab" data-tab="pokemon" type="button">Pokémon</button>
+                    <button class="mk-bulk-btn depot-tab" data-tab="breed" type="button">Breeding Box</button>
                     <span class="portable-depot-family-tabs"></span>
+                    <button class="mk-bulk-btn portable-depot-refresh" type="button" title="Atualizar listas e cadeados">Atualizar</button>
                     <button class="portable-depot-close" type="button" style="background:none;border:0;color:#a0aec0;font-size:20px;cursor:pointer;">×</button>
                 </div>
                 <div class="sell-confirm-body">
@@ -4847,46 +4876,63 @@ html.script-dock-wrap .ah-panel {
         let inventory = [];
         let familyData = null;
         let busy = false;
-        const depotPokeFilters = { name: '', ivMin: '', ivMax: '', qualityMin: '', qualityMax: '' };
-        const familyPokeFilters = { name: '', ivMin: '', ivMax: '', qualityMin: '', qualityMax: '' };
+        const depotPokeFilters = { name: '', ivMin: '', ivMax: '', qualityMin: '', qualityMax: '', sort: 'level-desc' };
+        const familyPokeFilters = { name: '', ivMin: '', ivMax: '', qualityMin: '', qualityMax: '', sort: 'level-desc' };
         const depotItemFilters = { name: '' };
         const familyItemFilters = { name: '' };
 
+        const refreshPokemon = async () => {
+            const response = await requestDepotEvent('pokes', { type: 'pokes-get' });
+            if (!Array.isArray(response.list)) throw new Error('Lista de Pokémon inválida.');
+            pokes = response.list;
+        };
+        const refreshInventory = async () => {
+            const response = await requestDepotEvent('inventory', { type: 'inv-get' });
+            if (!Array.isArray(response.items)) throw new Error('Inventário inválido.');
+            inventory = response.items;
+        };
+        const updateLock = async (entry, kind) => {
+            const locked = kind === 'item'
+                ? await togglePortableItemProtection(entry)
+                : await toggleNativeLock('pokemon', entry);
+            const id = String(kind === 'item' ? entry.itemId ?? entry.id : entry.id ?? entry.capturedId);
+            const all = kind === 'item'
+                ? [...(depotData?.inventory || []), ...(depotData?.depot || []), ...inventory, ...(familyData?.depot?.items || [])]
+                : [...pokes, ...(familyData?.depot?.pokes || [])];
+            all.forEach(item => {
+                if (String(kind === 'item' ? item.itemId ?? item.id : item.id ?? item.capturedId) === id) {
+                    item.locked = locked;
+                    item.isLocked = locked;
+                }
+            });
+        };
+        const unlockForMove = async (entry, kind, destination) => {
+            const locked = kind === 'item' ? getItemProtectionReason(entry) : isNativeLocked(entry);
+            if (!locked) return true;
+            const confirmed = await showScriptConfirm(
+                `${entry.name || (kind === 'item' ? 'Este item' : 'Este Pokémon')} está bloqueado. Deseja desbloquear e enviar para ${destination}?`,
+                { title: 'Desbloquear e transferir', confirmLabel: 'Desbloquear e enviar' }
+            );
+            if (!confirmed) return false;
+            await updateLock(entry, kind);
+            render();
+            return true;
+        };
+
         const familyAction = async payload => {
-            if (busy || !familyData?.family) return;
+            if (!familyData?.family) throw new Error('Família indisponível.');
             const family = familyData.family;
             if (family.frozen || family.movesUsed >= family.movesCap) {
-                showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), family.frozen
+                throw new Error(family.frozen
                     ? 'O depósito da família está congelado.'
-                    : 'O limite diário de movimentos foi atingido.', true);
-                return;
+                    : 'O limite diário de movimentos foi atingido.');
             }
-            busy = true;
-            try {
-                latestFamily = null;
-                const previousFamilyData = familyData;
-                const response = await requestGameEvent('family', { type: 'family-action', ...payload }, null, 5000);
-                if (!response?.family) {
-                    familyData = previousFamilyData;
-                    throw new Error(response?.message || response?.error || 'O servidor recusou esta transferência.');
-                }
-                familyData = response;
-                if (payload.action === 'item') {
-                    latestInventory = null;
-                    inventory = await requestFreshGameEvent('inventory', 'inv-get', { timeoutMs: 2500, attempts: 2 });
-                } else {
-                    latestPokemon = null;
-                    pokes = await requestGameEvent('pokes', 'pokes-get', null, 2500);
-                }
-                render();
-            } catch (error) {
-                showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message || 'Não foi possível mover.', true);
-                const refreshed = await requestFreshGameEvent('family', 'family-get', { timeoutMs: 3500, attempts: 1 }).catch(() => null);
-                if (refreshed?.family) familyData = refreshed;
-                render();
-            } finally {
-                busy = false;
-            }
+            const response = await requestDepotEvent('family', { type: 'family-action', ...payload });
+            if (!response?.family) throw new Error('O servidor não confirmou a transferência familiar.');
+            familyData = response;
+            if (payload.action === 'item') {
+                await Promise.all([refreshInventory(), gameApiRequest('/api/game/depot').then(data => { depotData = data; })]);
+            } else await refreshPokemon();
         };
 
         const makeFamilyColumn = (title, entries, direction, kind) => {
@@ -4929,12 +4975,17 @@ html.script-dock-wrap .ah-panel {
                     const lock = document.createElement('span');
                     lock.textContent = isNativeLocked(entry) ? '🔒' : '🔓';
                     lock.title = 'Proteger/desproteger Pokémon';
-                    lock.style.cssText = 'padding:5px;font-size:16px;';
+                    lock.setAttribute('role', 'button'); lock.tabIndex = 0;
+                    lock.style.cssText = 'padding:5px;font-size:16px;cursor:pointer;';
                     lock.addEventListener('click', async event => {
                         event.preventDefault(); event.stopPropagation();
-                        try { await toggleNativeLock('pokemon', entry); render(); }
+                        if (busy) return;
+                        busy = true;
+                        try { await updateLock(entry, 'pokemon'); render(); }
                         catch (error) { showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message, true); }
+                        finally { busy = false; }
                     });
+                    lock.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); lock.click(); } });
                     row.appendChild(lock);
                 } else {
                     const reason = getItemProtectionReason(entry);
@@ -4945,33 +4996,44 @@ html.script-dock-wrap .ah-panel {
                     lock.style.cssText = 'padding:5px;font-size:16px;cursor:pointer;';
                     lock.addEventListener('click', async event => {
                         event.preventDefault(); event.stopPropagation();
-                        try { await togglePortableItemProtection(entry); render(); }
+                        if (busy) return;
+                        busy = true;
+                        try { await updateLock(entry, 'item'); render(); }
                         catch (error) { showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message, true); }
+                        finally { busy = false; }
                     });
+                    lock.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); lock.click(); } });
                     row.appendChild(lock);
                 }
                 row.appendChild(action);
                 row.addEventListener('click', async () => {
-                    if (kind === 'item') {
-                        const protectionReason = getItemProtectionReason(entry);
-                        if (protectionReason) {
-                            showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), `❌ Este item está TRAVADO (${protectionReason}). Destrave-o para depositá-lo.`, true);
-                            return;
+                    if (busy) return;
+                    busy = true;
+                    try {
+                        if (familyData?.family?.frozen || familyData?.family?.movesUsed >= familyData?.family?.movesCap) {
+                            throw new Error(familyData.family.frozen ? 'O depósito da família está congelado.' : 'O limite diário de movimentos foi atingido.');
                         }
-                        const available = Math.max(1, Math.floor(Number(entry.quantity) || 1));
-                        const quantity = await showScriptQuantityPrompt(`Quantidade de ${entry.name || `Item #${entry.itemId}`}:`, available);
-                        if (!quantity) return;
-                        familyAction({ action: 'item', dir: direction, itemId: entry.itemId ?? entry.id, quantity });
-                    } else {
-                        if (isNativeLocked(entry)) {
-                            showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), 'Desbloqueie este Pokémon antes de transferi-lo.', true);
-                            return;
+                        const destination = direction === 'deposit' ? 'o depósito da família' : 'a mochila';
+                        if (kind === 'item') {
+                            const available = Math.max(1, Math.floor(Number(entry.quantity) || 1));
+                            const quantity = await showScriptQuantityPrompt(`Quantidade de ${entry.name || `Item #${entry.itemId}`}:`, available);
+                            if (!quantity || !await unlockForMove(entry, kind, destination)) return;
+                            await familyAction({ action: 'item', dir: direction, itemId: entry.itemId ?? entry.id, quantity });
+                        } else {
+                            const locked = isNativeLocked(entry);
+                            if (!await unlockForMove(entry, kind, direction === 'deposit' ? 'o depósito da família' : 'o Box')) return;
+                            if (!locked && !await showScriptConfirm(
+                                `${direction === 'deposit' ? 'Depositar' : 'Retirar'} ${entry.name || 'este Pokémon'} no depósito da família?`,
+                                { title: 'Depósito da família' }
+                            )) return;
+                            await familyAction({ action: 'poke', dir: direction, capturedId: entry.id });
                         }
-                        const confirmed = await showScriptConfirm(
-                            `${direction === 'deposit' ? 'Depositar' : 'Retirar'} ${entry.name || 'este Pokémon'} no depósito da família?`,
-                            { title: 'Depósito da família' }
-                        );
-                        if (confirmed) familyAction({ action: 'poke', dir: direction, capturedId: entry.id });
+                        render();
+                    } catch (error) {
+                        showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message || 'Não foi possível mover.', true);
+                        render();
+                    } finally {
+                        busy = false;
                     }
                 });
                 column.appendChild(row);
@@ -5000,6 +5062,12 @@ html.script-dock-wrap .ah-panel {
             if (filters.qualityMin !== '' && quality < decimal(filters.qualityMin)) return false;
             if (filters.qualityMax !== '' && quality > decimal(filters.qualityMax)) return false;
             return true;
+        }).sort((a, b) => {
+            if (filters.sort === 'level-asc') return Number(a.level || 0) - Number(b.level || 0);
+            if (filters.sort === 'iv-desc') return Number(b.ivTotal || 0) - Number(a.ivTotal || 0);
+            if (filters.sort === 'quality-desc') return Number(b.quality || 0) - Number(a.quality || 0);
+            if (filters.sort === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
+            return Number(b.level || 0) - Number(a.level || 0);
         });
 
         const normalizeDepotItemSearch = value => String(value || '')
@@ -5048,6 +5116,13 @@ html.script-dock-wrap .ah-panel {
                 <input type="number" data-filter="ivMax" min="0" max="192" placeholder="IV máx.">
                 <input type="text" inputmode="decimal" data-filter="qualityMin" placeholder="Qual. mín. (0,00)">
                 <input type="text" inputmode="decimal" data-filter="qualityMax" placeholder="Qual. máx. (0,00)">
+                <select data-filter="sort" aria-label="Ordenar Pokémon">
+                    <option value="level-desc">Maior nível</option>
+                    <option value="level-asc">Menor nível</option>
+                    <option value="iv-desc">Maior IV</option>
+                    <option value="quality-desc">Maior qualidade</option>
+                    <option value="name">Nome A–Z</option>
+                </select>
                 <button type="button" class="portable-depot-clear-filters">Limpar</button>`;
             controls.querySelectorAll('[data-filter]').forEach(input => {
                 input.value = filters[input.dataset.filter];
@@ -5056,11 +5131,13 @@ html.script-dock-wrap .ah-panel {
                     render();
                     const replacement = content.querySelector(`[data-filter="${input.dataset.filter}"]`);
                     replacement?.focus();
-                    replacement?.setSelectionRange?.(replacement.value.length, replacement.value.length);
+                    if (replacement && (replacement.type === 'text' || replacement.type === 'search')) {
+                        replacement.setSelectionRange(replacement.value.length, replacement.value.length);
+                    }
                 });
             });
             controls.querySelector('.portable-depot-clear-filters').addEventListener('click', () => {
-                Object.keys(filters).forEach(key => { filters[key] = ''; });
+                Object.keys(filters).forEach(key => { filters[key] = key === 'sort' ? 'level-desc' : ''; });
                 render();
             });
             return controls;
@@ -5109,18 +5186,23 @@ html.script-dock-wrap .ah-panel {
                 }
                 const action = document.createElement('span');
                 action.style.cssText = 'color:#64c8ff;font-size:12px;font-weight:800;';
-                action.textContent = direction === 'store' ? 'Guardar →' : '← Retirar';
+                action.textContent = direction === 'store' ? 'Guardar →' : direction === 'in' ? 'Separar →' : direction === 'out' ? '← Devolver' : '← Retirar';
                 row.append(image, label);
                 if (isPokemon) {
                     const lock = document.createElement('span');
                     lock.textContent = isNativeLocked(entry) ? '🔒' : '🔓';
                     lock.title = 'Proteger/desproteger Pokémon';
-                    lock.style.cssText = 'padding:5px;font-size:16px;';
+                    lock.setAttribute('role', 'button'); lock.tabIndex = 0;
+                    lock.style.cssText = 'padding:5px;font-size:16px;cursor:pointer;';
                     lock.addEventListener('click', async event => {
                         event.preventDefault(); event.stopPropagation();
-                        try { await toggleNativeLock('pokemon', entry); render(); }
+                        if (busy) return;
+                        busy = true;
+                        try { await updateLock(entry, 'pokemon'); render(); }
                         catch (error) { showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message, true); }
+                        finally { busy = false; }
                     });
+                    lock.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); lock.click(); } });
                     row.appendChild(lock);
                 } else {
                     const reason = getItemProtectionReason(entry);
@@ -5131,9 +5213,13 @@ html.script-dock-wrap .ah-panel {
                     lock.style.cssText = 'padding:5px;font-size:16px;cursor:pointer;';
                     lock.addEventListener('click', async event => {
                         event.preventDefault(); event.stopPropagation();
-                        try { await togglePortableItemProtection(entry); render(); }
+                        if (busy) return;
+                        busy = true;
+                        try { await updateLock(entry, 'item'); render(); }
                         catch (error) { showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message, true); }
+                        finally { busy = false; }
                     });
+                    lock.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); lock.click(); } });
                     row.appendChild(lock);
                 }
                 row.appendChild(action);
@@ -5142,24 +5228,45 @@ html.script-dock-wrap .ah-panel {
                     busy = true;
                     row.disabled = true;
                     try {
+                        if (isPokemon && direction === 'withdraw' && entry.listed) {
+                            throw new Error('Pokémon anunciado não pode ser enviado à equipe.');
+                        }
+                        if (isPokemon && direction === 'withdraw' && pokes.filter(poke => poke.team && !String(poke.id).startsWith('team-')).length >= 6) {
+                            throw new Error('A equipe já está cheia.');
+                        }
+                        if (isPokemon && direction === 'in' && (entry.starter || entry.isDitto || Number(entry.speciesId) === 132 || entry.listed)) {
+                            throw new Error('Pokémon inicial, Ditto ou anunciado não pode ser enviado à Breeding Box.');
+                        }
+                        const destination = direction === 'store' ? 'o Depot' : direction === 'withdraw' ? (isPokemon ? 'a equipe' : 'a mochila') : direction === 'in' ? 'a Breeding Box' : 'o Box';
+                        if (!await unlockForMove(entry, isPokemon ? 'pokemon' : 'item', destination)) return;
                         if (isPokemon) {
-                            sendGameMessage({ type: direction === 'store' ? 'poke-store' : 'poke-withdraw', pokeId: entry.id });
-                            latestPokemon = null;
-                            await new Promise(resolve => setTimeout(resolve, 350));
-                            pokes = await requestGameEvent('pokes', 'pokes-get', latestPokemon);
+                            if (direction === 'in' || direction === 'out') {
+                                const result = await requestDepotEvent('breedbox-moved', { type: 'breedbox-move', dir: direction, pokeIds: [entry.id] });
+                                if (Number(result.moved) !== 1) throw new Error('O Pokémon não foi movido para a lista de breeding.');
+                                await refreshPokemon();
+                            } else {
+                                const result = await requestDepotEvent('pokes', { type: direction === 'store' ? 'poke-store' : 'poke-withdraw', pokeId: entry.id });
+                                if (!Array.isArray(result.list)) throw new Error('O servidor não confirmou a lista de Pokémon.');
+                                pokes = result.list;
+                                const updated = pokes.find(poke => String(poke.id) === String(entry.id));
+                                if (!updated || Boolean(updated.team) !== (direction === 'withdraw')) {
+                                    throw new Error('O Pokémon não foi transferido. A lista foi atualizada.');
+                                }
+                            }
                         } else {
-                            const protectionReason = getItemProtectionReason(entry);
-                            if (protectionReason) throw new Error(`❌ Este item está TRAVADO (${protectionReason}). Destrave-o para depositá-lo.`);
                             depotData = await gameApiRequest('/api/game/depot/move', {
                                 method: 'POST',
                                 body: JSON.stringify({ itemId: entry.id, dir: direction })
                             });
+                            await refreshInventory();
                         }
                         render();
                     } catch (error) {
                         showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message || 'Não foi possível mover.', true);
+                        render();
                     } finally {
                         busy = false;
+                        row.disabled = false;
                     }
                 });
                 column.appendChild(row);
@@ -5183,10 +5290,18 @@ html.script-dock-wrap .ah-panel {
             } else if (activeTab === 'pokemon') {
                 content.appendChild(makeDepotPokemonFilters(depotPokeFilters));
                 const team = filterDepotPokemon(pokes.filter(poke => poke.team && !String(poke.id).startsWith('team-')), depotPokeFilters);
-                const box = filterDepotPokemon(pokes.filter(poke => !poke.team), depotPokeFilters);
+                const box = filterDepotPokemon(pokes.filter(poke => !poke.team && !poke.breedingBox), depotPokeFilters);
                 content.append(
                     makeColumn('Equipe', team, 'store', 'Nenhum Pokémon na equipe.', true),
                     makeColumn('Box', box, 'withdraw', 'Nenhum Pokémon no Box.', true)
+                );
+            } else if (activeTab === 'breed') {
+                content.appendChild(makeDepotPokemonFilters(depotPokeFilters));
+                const box = filterDepotPokemon(pokes.filter(poke => !poke.team && !poke.breedingBox && !String(poke.id).startsWith('team-')), depotPokeFilters);
+                const breeding = filterDepotPokemon(pokes.filter(poke => poke.breedingBox), depotPokeFilters);
+                content.append(
+                    makeColumn('Box', box, 'in', 'Nenhum Pokémon disponível no Box.', true),
+                    makeColumn('Breeding Box', breeding, 'out', 'Nenhum Pokémon na Breeding Box.', true)
                 );
             } else if (activeTab === 'family-items') {
                 renderFamilyHeader();
@@ -5219,7 +5334,7 @@ html.script-dock-wrap .ah-panel {
             } else if (activeTab === 'family-pokemon') {
                 renderFamilyHeader();
                 content.appendChild(makeDepotPokemonFilters(familyPokeFilters));
-                const owned = filterDepotPokemon(pokes.filter(poke => !String(poke.id).startsWith('team-')), familyPokeFilters);
+                const owned = filterDepotPokemon(pokes.filter(poke => !poke.leader && !poke.breedingBox && !String(poke.id).startsWith('team-')), familyPokeFilters);
                 const stored = filterDepotPokemon(familyData?.depot?.pokes || [], familyPokeFilters);
                 content.append(
                     makeFamilyColumn('Seus Pokémon · equipe e Box', owned, 'deposit', 'pokemon'),
@@ -5248,7 +5363,10 @@ html.script-dock-wrap .ah-panel {
                 familyTabs.innerHTML = `
                     <button class="mk-bulk-btn depot-tab" data-tab="family-items" type="button">Família: Itens</button>
                     <button class="mk-bulk-btn depot-tab" data-tab="family-pokemon" type="button">Família: Pokémon</button>`;
-                familyTabs.querySelectorAll('.depot-tab').forEach(bindTab);
+                familyTabs.querySelectorAll('.depot-tab').forEach(tab => {
+                    tab.classList.toggle('active', tab.dataset.tab === activeTab);
+                    bindTab(tab);
+                });
                 return;
             }
             const info = document.createElement('button');
@@ -5277,25 +5395,49 @@ html.script-dock-wrap .ah-panel {
 
         backdrop.querySelectorAll('.depot-tab').forEach(bindTab);
 
-        try {
-            const socketReady = await waitForGameSocket(5000);
-            [depotData, pokes, inventory, familyData] = await Promise.all([
-                gameApiRequest('/api/game/depot'),
-                socketReady ? requestFreshGameEvent('pokes', 'pokes-get', { timeoutMs: 3500, attempts: 2 }) : Promise.resolve([]),
-                socketReady ? requestFreshGameEvent('inventory', 'inv-get', { timeoutMs: 3000, attempts: 2 }) : Promise.resolve([]),
-                socketReady ? requestFreshGameEvent('family', 'family-get', { timeoutMs: 3500, attempts: 2 }) : Promise.resolve(null)
-            ]);
-            configureFamilyTabs();
-            status.remove();
-            if (!socketReady) {
-                showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), 'WebSocket indisponível: Pokémon e família não puderam ser carregados.', true);
+        const refreshAll = async () => {
+            if (busy) return;
+            busy = true;
+            status.textContent = 'Atualizando Depot...';
+            status.style.display = '';
+            try {
+                [depotData] = await Promise.all([gameApiRequest('/api/game/depot'), loadNativeLocks(true)]);
+                if (!await waitForGameSocket(5000)) throw new Error('WebSocket indisponível: Pokémon e família não puderam ser atualizados.');
+                await refreshPokemon();
+                await refreshInventory();
+                familyData = await requestDepotEvent('family', { type: 'family-get' });
+                configureFamilyTabs();
+                status.style.display = 'none';
+            } catch (error) {
+                status.textContent = `Não foi possível atualizar: ${error.message}`;
+                status.style.color = '#f56565';
+                configureFamilyTabs();
+            } finally {
+                busy = false;
+                render();
             }
+        };
+        backdrop.querySelector('.portable-depot-refresh').addEventListener('click', refreshAll);
+        const onGameEvent = message => {
+            if (!backdrop.isConnected) {
+                gameEventListeners.delete(onGameEvent);
+                return;
+            }
+            if (busy) return;
+            if (message.type === 'pokes' && Array.isArray(message.list)) pokes = message.list;
+            else if (message.type === 'family') {
+                familyData = message;
+                configureFamilyTabs();
+            } else if (message.type === 'inventory' && Array.isArray(message.items)) {
+                inventory = message.items;
+                status.textContent = 'Inventário alterado. Clique em Atualizar para sincronizar o Depot.';
+                status.style.color = '#e2c078';
+                status.style.display = '';
+            } else return;
             render();
-        } catch (error) {
-            status.textContent = 'Não foi possível abrir o Depot.';
-            status.style.color = '#f56565';
-            console.error('Falha ao abrir Depot portátil:', error);
-        }
+        };
+        gameEventListeners.add(onGameEvent);
+        await refreshAll();
     }
 
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.1.5
+// @version      11.1.6
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -1806,7 +1806,7 @@ function isNativeLocked(entry) {
             position: absolute; left: 100%; top: 50%; transform: translateY(-50%);
             margin-left: 8px; white-space: nowrap;
         }
-        .cfg-window.script-mods-open {, .cfg-window, .mk-window, .ball-window, .ha-window, .inv-window, .dex-window,
+        .win-window, .cfg-window, .mk-window, .ball-window, .ha-window, .inv-window, .dex-window,
         .dep-window, .prof-window, .breed-window, .poke-window, .sell-confirm-modal,
         .cap-panel, .chat-box, .npc-dialog, .script-market-window {
             border-radius: 10px !important;

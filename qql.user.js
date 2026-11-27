@@ -1046,6 +1046,63 @@ function applyVisualPreferences() {
         localStorage.removeItem(STORAGE_MAP_FILTERS);
     }
 
+    function resetMapFilterControls() {
+        clearMapFilters();
+        const nativeSearch = document.querySelector('.map-filter-q');
+        if (nativeSearch) nativeSearch.value = '';
+        const customFilterBar = document.getElementById('custom-hunts-filter-bar');
+        if (customFilterBar) {
+            customFilterBar.querySelector('#sort-hunts-select').value = '';
+            customFilterBar.querySelector('#sort-hunts-level-select').value = '';
+            customFilterBar.querySelector('#filter-hunts-type').value = '';
+            customFilterBar.querySelector('#filter-hunts-access').value = 'all';
+        }
+        const captureFilterBar = document.getElementById('custom-hunts-capture-bar');
+        if (captureFilterBar) {
+            captureFilterBar.dataset.active = '';
+            captureFilterBar.querySelectorAll('.dex-fbtn[data-captured]').forEach(b => b.classList.remove('on'));
+        }
+    }
+
+    const POKEMON_TYPE_KEYS_BY_PT = {
+        normal: 'normal', fogo: 'fire', agua: 'water', eletrico: 'electric', planta: 'grass', gelo: 'ice',
+        lutador: 'fighting', veneno: 'poison', terra: 'ground', voador: 'flying', psiquico: 'psychic',
+        inseto: 'bug', pedra: 'rock', fantasma: 'ghost', dragao: 'dragon', sombrio: 'dark', aco: 'steel', fada: 'fairy'
+    };
+
+    function normalizeTypeLabel(label) {
+        return String(label || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    }
+
+    // Lê o "Tipo do Dia" do popup do buff de XP no topo. O popup só é montado após o hover,
+    // então simulamos o hover, esperamos o jogo renderizar (é assíncrono), lemos e tiramos o hover.
+    async function readDailyBuffTypeKey() {
+        const chip = document.querySelector('.bi-chip.event');
+        if (!chip) return '';
+        const readLabel = () => chip.querySelector('.bi-event-name')?.textContent || '';
+        const dispatch = type => chip.dispatchEvent(type.startsWith('pointer')
+            ? new PointerEvent(type, { bubbles: /over|out$/.test(type), pointerType: 'mouse' })
+            : new MouseEvent(type, { bubbles: /over|out$/.test(type) }));
+        const waitForLabel = timeoutMs => new Promise(resolve => {
+            const startedAt = Date.now();
+            const check = () => {
+                const text = readLabel();
+                if (text || Date.now() - startedAt >= timeoutMs) resolve(text);
+                else setTimeout(check, 50);
+            };
+            check();
+        });
+
+        let label = readLabel();
+        if (!label) {
+            ['pointerover', 'pointerenter', 'mouseover', 'mouseenter'].forEach(dispatch);
+            label = await waitForLabel(1500);
+            ['pointerout', 'pointerleave', 'mouseout', 'mouseleave'].forEach(dispatch);
+        }
+        const match = label.match(/Tipo do Dia:\s*(.+)$/i);
+        return match ? POKEMON_TYPE_KEYS_BY_PT[normalizeTypeLabel(match[1])] || '' : '';
+    }
+
     function simplifyNativeMapControls(mapWindow) {
         if (!mapWindow) return;
         const typeNames = new Set([
@@ -1927,6 +1984,20 @@ function isNativeLocked(entry) {
             border-radius: 8px !important;
             box-shadow: none !important;
         }
+        #custom-hunts-filter-bar .script-daily-buff-btn {
+            min-height: 34px;
+            padding: 6px 10px;
+            border-radius: 8px;
+            border: 1px solid #1a2d3a;
+            background: #0c161f;
+            color: #f6c453;
+            font: 800 12px var(--piw-game-font);
+            cursor: pointer;
+        }
+        #custom-hunts-filter-bar .script-daily-buff-btn.on {
+            border-color: #9f7b35;
+            background: #1b211f;
+        }
         #simple-hunts-container .script-type-badge { color:#fff !important; border:1px solid rgba(255,255,255,.22) !important; font-weight:900 !important; text-shadow:0 1px 2px rgba(0,0,0,.7) !important; }
         #simple-hunts-container .script-type-normal{background:#718096!important}.script-type-fire{background:#e53e3e!important}.script-type-water{background:#3182ce!important}
         #simple-hunts-container .script-type-electric{background:#d69e2e!important;color:#161b22!important}.script-type-grass{background:#38a169!important}.script-type-ice{background:#38b2ac!important}
@@ -2304,7 +2375,8 @@ function isNativeLocked(entry) {
             white-space: nowrap !important; border: 0 !important; border-radius: 0 !important;
             background: transparent !important; font-size: inherit !important; font-weight: 800 !important;
         }
-        .script-quest-tp-btn {
+        .script-quest-tp-btn,
+        .script-dk-tp-btn {
             margin-left: 8px;
             flex: none;
             align-self: center;
@@ -4004,6 +4076,24 @@ html.script-dock-wrap .ah-panel {
         });
     }
 
+    async function applyDailyBuffFilter(mapWindow) {
+        const buffTypeKey = await readDailyBuffTypeKey();
+        if (!buffTypeKey) {
+            showScriptNotice('Não consegui ler o buff diário agora. Tente de novo em instantes.', { isError: true });
+            return;
+        }
+        resetMapFilterControls();
+        setMapFilters({ type: buffTypeKey });
+        mapWindow.dataset.scriptMapView = 'hunts';
+        mapWindow.dataset.scriptDailyBuffType = buffTypeKey;
+        lastMapRenderSignature = '';
+        isRendering = false;
+        buildSimpleList();
+        if (cachedTrainerLevel !== null && !document.querySelector(`#filter-hunts-type option[value="${buffTypeKey}"]`)) {
+            showScriptNotice('Nenhum Pokémon do tipo do buff diário acessível neste mapa.');
+        }
+    }
+
     function buildSimpleList() {
         if (!isScriptMapActive() || isRendering) return;
         isRendering = true;
@@ -4053,7 +4143,7 @@ html.script-dock-wrap .ah-panel {
                 customFilterBar.id = 'custom-hunts-filter-bar';
                 customFilterBar.style = `
                     display: grid;
-                    grid-template-columns: minmax(175px,1.3fr) minmax(150px,1fr) minmax(130px,1fr) minmax(170px,1.1fr);
+                    grid-template-columns: minmax(175px,1.3fr) minmax(150px,1fr) minmax(130px,1fr) minmax(170px,1.1fr) max-content;
                     gap: 8px; margin-top: 8px; margin-bottom: 4px; font-size: 13px;
                 `;
 
@@ -4083,8 +4173,14 @@ html.script-dock-wrap .ah-panel {
                         <option value="locked">Hunts bloqueadas</option>
                         <option value="not_favorites">Não favoritas</option>
                     </select>
+                    <button class="script-daily-buff-btn" type="button" title="Limpa os filtros e mostra os Pokémon do tipo do buff diário de XP">✨ Buff diário</button>
                 `;
                 mapBody.appendChild(customFilterBar);
+
+                customFilterBar.addEventListener('click', event => {
+                    if (!event.target.closest('.script-daily-buff-btn')) return;
+                    applyDailyBuffFilter(document.querySelector('.map-window'));
+                });
 
                 const persistFiltersFromBar = () => {
                     const current = getMapFilters();
@@ -4137,15 +4233,7 @@ html.script-dock-wrap .ah-panel {
                 captureFilterBar.addEventListener('click', (e) => {
                     const resetBtn = e.target.closest('.script-cl-reset-filters');
                     if (resetBtn) {
-                        clearMapFilters();
-                        const nativeSearch = document.querySelector('.map-filter-q');
-                        if (nativeSearch) nativeSearch.value = '';
-                        customFilterBar.querySelector('#sort-hunts-select').value = '';
-                        customFilterBar.querySelector('#sort-hunts-level-select').value = '';
-                        customFilterBar.querySelector('#filter-hunts-type').value = '';
-                        customFilterBar.querySelector('#filter-hunts-access').value = 'all';
-                        captureFilterBar.dataset.active = '';
-                        captureFilterBar.querySelectorAll('.dex-fbtn[data-captured]').forEach(b => b.classList.remove('on'));
+                        resetMapFilterControls();
                         lastMapRenderSignature = '';
                         isRendering = false;
                         buildSimpleList();
@@ -4327,6 +4415,7 @@ html.script-dock-wrap .ah-panel {
             }
 
             const selectedType = typeSelect?.value || '';
+            document.querySelector('.script-daily-buff-btn')?.classList.toggle('on', Boolean(selectedType) && selectedType === mapWindow.dataset.scriptDailyBuffType);
             const accessFilter = document.getElementById('filter-hunts-access')?.value || 'all';
             if (selectedType) {
                 huntDataList = huntDataList.filter(hunt => hunt.canAccess && hunt.defenderTypes.includes(selectedType));
@@ -7941,6 +8030,29 @@ markAllBtn.addEventListener('click', () => {
         });
     }
 
+    function injectDailyKillMapButtons() {
+        const dkWindow = document.querySelector('.dk-window');
+        if (!dkWindow) return;
+
+        dkWindow.querySelectorAll('.dk-card').forEach(card => {
+            const foot = card.querySelector('.dk-card-foot');
+            const pokemonName = card.querySelector('.dk-card-name')?.textContent.trim();
+            if (!foot || !pokemonName || foot.querySelector('.script-dk-tp-btn')) return;
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'mk-bulk-btn script-dk-tp-btn';
+            button.textContent = '\u{1F5FA}\uFE0F Ir para o mapa';
+            button.title = `Teleportar para a hunt de ${pokemonName}`;
+            button.addEventListener('click', event => {
+                event.preventDefault();
+                event.stopPropagation();
+                teleportToTarget(pokemonName);
+            });
+            foot.appendChild(button);
+        });
+    }
+
     let domCheckTimeout = null;
     const observer = new MutationObserver(() => {
         if (domCheckTimeout) return;
@@ -7959,6 +8071,7 @@ markAllBtn.addEventListener('click', () => {
             enhanceCaptureLog();
             enhanceNativeGlobalMarketQuality();
             injectQuestHuntButtons();
+            injectDailyKillMapButtons();
 
             const mapWindow = document.querySelector('.map-window');
             if (mapWindow) {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.1.3
+// @version      11.1.5
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -1806,11 +1806,7 @@ function isNativeLocked(entry) {
             position: absolute; left: 100%; top: 50%; transform: translateY(-50%);
             margin-left: 8px; white-space: nowrap;
         }
-        @media (max-width: 720px) {
-            #custom-hunts-filter-bar { grid-template-columns: 1fr !important; }
-        }
-
-        .win-window, .cfg-window, .mk-window, .ball-window, .ha-window, .inv-window, .dex-window,
+        .cfg-window.script-mods-open {, .cfg-window, .mk-window, .ball-window, .ha-window, .inv-window, .dex-window,
         .dep-window, .prof-window, .breed-window, .poke-window, .sell-confirm-modal,
         .cap-panel, .chat-box, .npc-dialog, .script-market-window {
             border-radius: 10px !important;
@@ -1883,7 +1879,7 @@ function isNativeLocked(entry) {
         .cfg-font-file-name { min-width: 0; flex: 1; color: #91a4b2; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
         .cfg-sell-confirm { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
-        .cfg-sell-confirm > * { flex: 1; min-width: 180px; }
+        .cfg-sell-confirm > * { flex: 1; min-width: min(180px, 100%); }
         #cfg-sell-selected-list { display: flex; flex-direction: column; gap: 4px; max-height: 120px; overflow-y: auto; padding-right: 4px; }
         .cfg-sell-dd-wrap { position: relative; }
         #cfg-sell-dd-btn { width: 100%; text-align: left; background: #0c161f; color: #e2e8f0; border: 1px solid #273f52; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
@@ -1902,7 +1898,7 @@ function isNativeLocked(entry) {
             position: absolute; background: #0c161f; border: 1px solid #233e52;
             border-radius: 8px; padding: 10px 14px; z-index: 9999; font-size: 13px;
             color: #e2e8f0; pointer-events: none; box-shadow: 0 8px 20px rgba(0,0,0,0.8);
-            min-width: 180px; max-width: 280px;
+            min-width: min(180px, 90vw); max-width: 280px;
         }
         .drop-icon-btn {
             background: #14222d; border: 1px solid #2b4c66; color: #48bb78;
@@ -1915,9 +1911,10 @@ function isNativeLocked(entry) {
         .map-window {
             display: flex !important;
             flex-direction: column !important;
-            width: 820px !important;
-            max-width: 95vw !important;
+            width: min(820px, 94vw) !important;
+            max-width: 94vw !important;
             height: min(680px, 92vh) !important;
+            max-height: 92vh !important;
             background: #0b141c !important;
             color: #fff !important;
             border: 1px solid #6f5526 !important;
@@ -1937,7 +1934,9 @@ function isNativeLocked(entry) {
             flex-direction: column;
             background: #0b141c !important;
             padding: 0 12px 12px !important;
-            overflow: hidden !important;
+            min-height: 0 !important;
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
         }
         .map-window .script-hidden-native-types {
             display: none !important;
@@ -1973,6 +1972,12 @@ function isNativeLocked(entry) {
             background: #0d1a24 !important;
         }
         #custom-hunts-filter-bar {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: stretch !important;
+            gap: 8px !important;
+            box-sizing: border-box !important;
+            max-width: 100% !important;
             background: #101d27 !important;
             border: 1px solid #203544 !important;
             border-radius: 11px !important;
@@ -1980,11 +1985,17 @@ function isNativeLocked(entry) {
             margin: 8px 0 !important;
         }
         #custom-hunts-filter-bar select {
+            flex: 1 1 150px !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
             min-height: 34px;
             border-radius: 8px !important;
             box-shadow: none !important;
         }
         #custom-hunts-filter-bar .script-daily-buff-btn {
+            flex: 0 0 auto !important;
+            white-space: nowrap;
             min-height: 34px;
             padding: 6px 10px;
             border-radius: 8px;
@@ -2062,7 +2073,7 @@ function isNativeLocked(entry) {
         .hunt-item-sell-icon { width: 28px; height: 28px; object-fit: contain; flex: none; }
 
         .sell-confirm-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 10150; display: flex; align-items: center; justify-content: center; }
-        .sell-confirm-modal { background: #0c161f; border: 1px solid #273f52; border-radius: 8px; padding: 0; color: #e2e8f0; width: 320px; box-shadow: 0 12px 32px rgba(0,0,0,0.8); overflow: hidden; }
+        .sell-confirm-modal { background: #0c161f; border: 1px solid #273f52; border-radius: 8px; padding: 0; color: #e2e8f0; width: min(320px, 94vw); box-shadow: 0 12px 32px rgba(0,0,0,0.8); overflow: hidden; }
         .sell-confirm-title { background: #14222d; border-bottom: 1px solid #273f52; padding: 12px 16px; font-size: 15px; font-weight: bold; color: #63b3ed; display: flex; align-items: center; gap: 8px; }
         .sell-confirm-body { padding: 16px; }
         .sell-confirm-body p { color: #a0aec0; font-size: 13px; margin: 0 0 10px 0; }
@@ -2137,9 +2148,9 @@ function isNativeLocked(entry) {
         }
         .script-market-window .market-tab.on { background: linear-gradient(#d8b86b,#9c762f) !important; color:#171006 !important; }
         .market-sell-controls input, .market-sell-controls select { background:#071018;color:#e2e8f0;border:1px solid #273f52;border-radius:5px;padding:6px 8px;min-width:88px; }
-        .market-sell-controls .market-sell-search { flex:1;min-width:180px; }
+        .market-sell-controls .market-sell-search { flex:1;min-width:min(180px,100%); }
         .market-sell-controls .market-sell-qty { width:76px; }
-        .market-sell-controls .market-sell-price { width:140px; }
+        .market-sell-controls .market-sell-price { width:140px;max-width:100%; }
         .market-sell-row { width:100%;display:grid;grid-template-columns:42px 1fr;gap:10px;align-items:center;text-align:left;background:#14222d;color:#e2e8f0;border:1px solid #1f3545;border-radius:7px;padding:8px 10px; }
         .market-sell-row:hover,.market-sell-row.on { border-color:#c8a24e;background:#1b2c39; }
         .market-sell-row img { width:38px;height:38px;object-fit:contain; }
@@ -2149,8 +2160,8 @@ function isNativeLocked(entry) {
         .market-sell-row small { display:block;color:#9fb0bd;margin-top:3px; }
         .mk-row .script-mark-product-icon { width:34px;height:34px;object-fit:contain;flex:none; }
         .script-quality-multiselect { position:relative;display:inline-block;z-index:8; }
-        .script-quality-toggle { min-width:170px;text-align:left; }
-        .script-quality-dropdown { position:absolute;min-width:190px;padding:7px;background:#101b24;border:1px solid #7a5a27;border-radius:6px;box-shadow:0 8px 22px #000b;display:grid;gap:3px;z-index:100000;pointer-events:auto; }
+        .script-quality-toggle { min-width:min(170px,100%);max-width:100%;text-align:left; }
+        .script-quality-dropdown { position:absolute;min-width:min(190px,85vw);max-width:90vw;padding:7px;background:#101b24;border:1px solid #7a5a27;border-radius:6px;box-shadow:0 8px 22px #000b;display:grid;gap:3px;z-index:100000;pointer-events:auto; }
         .script-quality-option { display:flex;gap:7px;align-items:center;width:100%;padding:4px 5px;border-radius:4px;background:transparent;color:#e8dfcc;cursor:pointer;box-sizing:border-box;user-select:none;pointer-events:auto; }
         .script-quality-option:hover { background:#ffffff12; }
         .script-quality-option input { flex:0 0 auto;margin:0;accent-color:#3182ce;pointer-events:auto; }
@@ -2210,7 +2221,7 @@ function isNativeLocked(entry) {
         .portable-depot-item-filters {
             flex-basis: 100%;
             display: grid;
-            grid-template-columns: minmax(220px, 1fr) auto;
+            grid-template-columns: minmax(min(220px,100%), 1fr) auto;
             gap: 6px;
             padding: 9px;
             background: rgba(255, 255, 255, .02);
@@ -2253,7 +2264,7 @@ function isNativeLocked(entry) {
         .dex-cell.dex-hidden { display: none !important; }
 
         .ha-window.ha-compact {
-            width: 320px; min-width: 300px; max-width: 90vw;
+            width: min(320px, 90vw); min-width: min(300px, 90vw); max-width: 90vw;
             min-height: 360px; max-height: 90vh;
             box-sizing: border-box !important; resize: both !important;
             overflow: auto !important; border-radius: 12px !important;
@@ -2347,7 +2358,7 @@ function isNativeLocked(entry) {
         }
         .script-inventory-backdrop .inv-window, .inv-window.script-resizable-inventory {
             pointer-events: auto !important; resize: both !important; overflow: auto !important;
-            min-width: 260px !important; min-height: 250px !important;
+            min-width: min(260px, 95vw) !important; min-height: 250px !important;
             max-width: 98vw !important; max-height: 95vh !important;
             border-radius: 12px !important;
         }
@@ -2501,7 +2512,7 @@ function isNativeLocked(entry) {
 
 .piw-shop-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
     gap: 10px;
 }
 
@@ -2579,7 +2590,7 @@ function isNativeLocked(entry) {
 }
 .piw-filter-search {
     display: flex; align-items: center; gap: 6px;
-    flex: 1; min-width: 180px;
+    flex: 1; min-width: min(180px, 100%);
     padding: 6px 10px;
     background: rgba(0,0,0,.35);
     border: 1px solid rgba(255,255,255,.08);
@@ -4142,9 +4153,7 @@ html.script-dock-wrap .ah-panel {
                 customFilterBar = document.createElement('div');
                 customFilterBar.id = 'custom-hunts-filter-bar';
                 customFilterBar.style = `
-                    display: grid;
-                    grid-template-columns: minmax(175px,1.3fr) minmax(150px,1fr) minmax(130px,1fr) minmax(170px,1.1fr) max-content;
-                    gap: 8px; margin-top: 8px; margin-bottom: 4px; font-size: 13px;
+                    margin-top: 8px; margin-bottom: 4px; font-size: 13px;
                 `;
 
                 customFilterBar.innerHTML = `
@@ -5026,7 +5035,7 @@ html.script-dock-wrap .ah-panel {
 
         const makeFamilyColumn = (title, entries, direction, kind) => {
             const column = document.createElement('section');
-            column.style.cssText = 'flex:1;min-width:260px;background:#0d1822;border:1px solid #243545;border-radius:10px;padding:10px;max-height:52vh;overflow:auto;';
+            column.style.cssText = 'flex:1;min-width:min(260px,100%);background:#0d1822;border:1px solid #243545;border-radius:10px;padding:10px;max-height:52vh;overflow:auto;';
             const heading = document.createElement('div');
             heading.style.cssText = 'font-weight:800;color:#e7edf4;margin:2px 4px 10px;';
             heading.textContent = `${title} (${entries.length})`;
@@ -5234,7 +5243,7 @@ html.script-dock-wrap .ah-panel {
 
         const makeColumn = (title, entries, direction, emptyText, isPokemon = false) => {
             const column = document.createElement('section');
-            column.style.cssText = 'flex:1;min-width:260px;background:#0d1822;border:1px solid #243545;border-radius:10px;padding:10px;max-height:58vh;overflow:auto;';
+            column.style.cssText = 'flex:1;min-width:min(260px,100%);background:#0d1822;border:1px solid #243545;border-radius:10px;padding:10px;max-height:58vh;overflow:auto;';
             const heading = document.createElement('div');
             heading.style.cssText = 'font-weight:800;color:#e7edf4;margin:2px 4px 10px;';
             heading.textContent = `${title} (${entries.length})`;
@@ -6228,7 +6237,7 @@ markAllBtn.addEventListener('click', () => {
                         <option value="level-desc">${tr('highestLevel')}</option>
                         <option value="quality-desc">${tr('highestQuality')}</option>
                     </select>
-                    <input class="market-search" type="search" placeholder="${tr('search')}" style="flex:1;min-width:180px;background:#071018;color:#e2e8f0;border:1px solid #273f52;border-radius:5px;padding:6px 9px;">
+                    <input class="market-search" type="search" placeholder="${tr('search')}" style="flex:1;min-width:min(180px,100%);background:#071018;color:#e2e8f0;border:1px solid #273f52;border-radius:5px;padding:6px 9px;">
                     <label style="display:flex;align-items:center;gap:5px;color:#a0aec0;font-size:12px;"><input class="market-show-gold" type="checkbox" checked> 💲 ${tr('gold')}</label>
                     <label style="display:flex;align-items:center;gap:5px;color:#a0aec0;font-size:12px;"><input class="market-show-diamonds" type="checkbox" checked> 💎 ${tr('diamonds')}</label>
                 </div>
@@ -6240,7 +6249,7 @@ markAllBtn.addEventListener('click', () => {
                     <input class="market-level-max" type="number" min="1" placeholder="${tr('maxLevel')}" style="width:82px;background:#071018;color:#e2e8f0;border:1px solid #273f52;border-radius:5px;padding:6px;">
                     <input class="market-quality-min" type="number" min="0" step="0.01" placeholder="${tr('minQuality')}" style="width:88px;background:#071018;color:#e2e8f0;border:1px solid #273f52;border-radius:5px;padding:6px;">
                     <input class="market-quality-max" type="number" min="0" step="0.01" placeholder="${tr('maxQuality')}" style="width:88px;background:#071018;color:#e2e8f0;border:1px solid #273f52;border-radius:5px;padding:6px;">
-                    <select class="market-type" style="min-width:130px;background:#071018;color:#e2e8f0;border:1px solid #273f52;border-radius:5px;padding:6px;"><option value="">${tr('allTypes')}</option></select>
+                    <select class="market-type" style="min-width:min(130px,100%);background:#071018;color:#e2e8f0;border:1px solid #273f52;border-radius:5px;padding:6px;"><option value="">${tr('allTypes')}</option></select>
                 </div>
                 <div class="market-sell-controls" style="display:none;padding:10px 12px 0;gap:7px;flex-wrap:wrap;">
                     <select class="market-sell-kind"><option value="item">Itens</option><option value="pokemon">Pokémon</option></select>
@@ -6415,7 +6424,7 @@ markAllBtn.addEventListener('click', () => {
                     ].filter(([, value]) => value != null).map(([label, value]) => `${label} ${value}`).join(' · ')
                     : '';
                 const row = document.createElement('div');
-                row.style.cssText = 'display:grid;grid-template-columns:minmax(190px,1fr) auto auto auto;gap:12px;align-items:center;background:#14222d;border:1px solid #1f3545;border-radius:7px;padding:9px 11px;color:#e2e8f0;';
+                row.style.cssText = 'display:grid;grid-template-columns:minmax(min(190px,100%),1fr) auto auto auto;gap:12px;align-items:center;background:#14222d;border:1px solid #1f3545;border-radius:7px;padding:9px 11px;color:#e2e8f0;';
                 const potential = quality != null && ivTotal != null
                     ? getPokemonPotentialPercent(quality, ivTotal, entry.shiny ?? ref.shiny)
                     : null;

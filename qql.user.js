@@ -1780,7 +1780,7 @@ function isNativeLocked(entry) {
         #script-sidebar:not([data-location="hunt"]) #dock-btn-city {
             display: none !important;
         }
-        #dock-btn-quick-tp, #dock-btn-shops, #dock-btn-depot, #dock-btn-city {
+        #dock-btn-quick-tp, #dock-btn-shops, #dock-btn-depot, #dock-btn-city, #dock-btn-daily-gift {
             background: transparent;
             border: 0;
             box-shadow: none;
@@ -1788,8 +1788,17 @@ function isNativeLocked(entry) {
             width: 36px; height: 36px; border-radius: 8px; cursor: pointer;
             transition: background .15s;
         }
-        #dock-btn-quick-tp:hover, #dock-btn-shops:hover, #dock-btn-depot:hover, #dock-btn-city:hover {
+        #dock-btn-quick-tp:hover, #dock-btn-shops:hover, #dock-btn-depot:hover, #dock-btn-city:hover, #dock-btn-daily-gift:hover {
             background: rgba(255,255,255,.12);
+        }
+        #dock-btn-daily-gift { font-size: 18px; line-height: 1; }
+        #dock-btn-daily-gift.is-pending { animation: script-daily-gift-blink 1s ease-in-out infinite; }
+        @keyframes script-daily-gift-blink {
+            0%, 100% { background: transparent; }
+            50% { background: rgba(246, 196, 83, .55); box-shadow: 0 0 10px 3px rgba(246, 196, 83, .8); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #dock-btn-daily-gift.is-pending { animation: none; background: rgba(246, 196, 83, .35); }
         }
 
         #dock-btn-quick-tp[hidden] { display: none !important; }
@@ -2134,7 +2143,7 @@ function isNativeLocked(entry) {
             border-color: rgb(200, 162, 78) !important;
             box-shadow: 0 0 0 2px rgba(200, 162, 78, .15) !important;
         }
-        .sell-confirm-btn.yes, .portable-depot-clear-filters,
+        .sell-confirm-btn.yes,
         .script-market-window .market-refresh, .script-portable-ball-window .mk-buy-btn {
             background: linear-gradient(rgb(230, 205, 142), rgb(200, 162, 78)) !important;
             color: rgb(26, 18, 6) !important;
@@ -2142,7 +2151,7 @@ function isNativeLocked(entry) {
             border-radius: 8px !important;
             font-weight: 800 !important;
         }
-        .sell-confirm-btn.yes:hover, .portable-depot-clear-filters:hover,
+        .sell-confirm-btn.yes:hover,
         .script-market-window .market-refresh:hover, .script-portable-ball-window .mk-buy-btn:hover {
             filter: brightness(1.08);
         }
@@ -2178,70 +2187,85 @@ function isNativeLocked(entry) {
             color: rgb(240, 230, 210) !important;
             border-color: rgba(230, 205, 142, .45) !important;
         }
-        .portable-depot-family-tabs { display: inline-flex; gap: 6px; flex-wrap: wrap; }
-        .portable-depot-backdrop .sell-confirm-title { gap: 6px; flex-wrap: wrap; }
-        .portable-depot-backdrop .depot-tab {
-            min-height: 34px;
-            padding: 7px 8px !important;
-            border-radius: 8px 8px 0 0 !important;
-            font: 700 12.5px Barlow, "Barlow Fallback", sans-serif !important;
-        }
-        .portable-depot-backdrop .depot-tab.active {
-            background: rgba(200, 170, 110, .16) !important;
-            color: rgb(240, 230, 210) !important;
-        }
-        .portable-depot-content section,
         .hunt-sell-row, .market-row, .market-listing, .primary-favorite-list > * {
             background: transparent !important;
             border-color: rgba(255, 255, 255, .05) !important;
             border-radius: 8px !important;
         }
-        .portable-depot-content section button,
         .hunt-sell-row, .market-row, .market-listing {
             background: rgba(255, 255, 255, .02) !important;
             color: rgb(233, 226, 208) !important;
             border: 1px solid rgba(255, 255, 255, .05) !important;
             border-radius: 8px !important;
         }
-        .portable-depot-content section button:hover,
         .hunt-sell-row:hover, .market-row:hover, .market-listing:hover {
             background: rgba(200, 170, 110, .08) !important;
             border-color: rgba(200, 170, 110, .24) !important;
         }
-        .portable-depot-poke-filters {
-            flex-basis: 100%;
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-            gap: 6px;
-            padding: 9px;
-            background: rgba(255, 255, 255, .02);
-            border: 1px solid rgba(255, 255, 255, .05);
-            border-radius: 8px;
+        .qdpt-backdrop { position: fixed; inset: 0; z-index: 10150; background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; }
+        .qdpt-window { width: min(880px, 100%); max-height: min(90vh, 900px); display: flex; flex-direction: column; box-sizing: border-box; background: linear-gradient(180deg, #14202a, #0c141b); color: #e8dfcc; border: 1px solid #7a5a27; border-radius: 10px; box-shadow: 0 18px 50px #000c; overflow: hidden; font: 13px Barlow, "Barlow Fallback", sans-serif; }
+        .qdpt-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid rgba(200, 162, 78, .25); }
+        .qdpt-title { font: 700 16px Cinzel, "Cinzel Fallback", serif; color: #f0e6d2; }
+        .qdpt-head-actions { display: flex; gap: 6px; align-items: center; margin-left: auto; }
+        .qdpt-btn { min-height: 30px; padding: 5px 10px; background: rgba(255, 255, 255, .035); color: #e9e2d0; border: 1px solid rgba(200, 170, 110, .24); border-radius: 7px; cursor: pointer; font: 700 12px Barlow, "Barlow Fallback", sans-serif; }
+        .qdpt-btn:hover:not(:disabled) { background: rgba(200, 170, 110, .16); border-color: rgba(230, 205, 142, .45); }
+        .qdpt-btn:disabled { opacity: .45; cursor: not-allowed; }
+        .qdpt-btn.gold { background: linear-gradient(rgb(230, 205, 142), rgb(200, 162, 78)); color: rgb(26, 18, 6); border-color: rgb(106, 82, 35); font-weight: 800; }
+        .qdpt-btn.gold:hover:not(:disabled) { background: linear-gradient(rgb(230, 205, 142), rgb(200, 162, 78)); filter: brightness(1.08); }
+        .qdpt-tabs { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 14px 0; border-bottom: 1px solid rgba(200, 162, 78, .18); }
+        .qdpt-tab { min-height: 34px; padding: 7px 10px; background: transparent; color: #a9b4bd; border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; cursor: pointer; font: 700 12.5px Barlow, "Barlow Fallback", sans-serif; }
+        .qdpt-tab:hover { color: #f0e6d2; }
+        .qdpt-tab.on { background: rgba(200, 170, 110, .16); color: #f0e6d2; border-color: rgba(200, 162, 78, .3); }
+        .qdpt-family-tabs { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+        .qdpt-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; overflow: hidden; }
+        .qdpt-status { padding: 6px 8px; border-radius: 6px; background: rgba(255, 255, 255, .04); color: #e2c078; }
+        .qdpt-filters { display: flex; flex-direction: column; gap: 6px; }
+        .qdpt-filterbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; background: rgba(255, 255, 255, .02); border: 1px solid rgba(255, 255, 255, .06); border-radius: 8px; }
+        .qdpt-filterbar input[type="search"], .qdpt-filterbar select { flex: 1 1 130px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 6px 8px; background: #071018; color: #e2e8f0; border: 1px solid #273f52; border-radius: 6px; font: 12.5px Barlow, "Barlow Fallback", sans-serif; }
+        .qdpt-filterbar input[type="search"] { flex-basis: 180px; }
+        .qdpt-filterbar input[type="number"], .qdpt-filterbar input[type="text"] { flex: 0 0 96px; width: 96px; min-width: 0; box-sizing: border-box; padding: 6px 8px; background: #071018; color: #e2e8f0; border: 1px solid #273f52; border-radius: 6px; font: 12.5px Barlow, "Barlow Fallback", sans-serif; }
+        .qdpt-check { display: inline-flex; align-items: center; gap: 4px; color: #e2e8f0; font-size: 12.5px; white-space: nowrap; }
+        .qdpt-chips { display: flex; gap: 4px; flex-wrap: wrap; width: 100%; }
+        .qdpt-chip { padding: 3px 8px; border-radius: 999px; border: 1px solid #39505f; background: transparent; color: #6b7c88; cursor: pointer; font: 700 11px Barlow, "Barlow Fallback", sans-serif; }
+        .qdpt-chip.on { background: rgba(200, 170, 110, .18); color: #f0e6d2; border-color: rgba(200, 162, 78, .5); }
+        .qdpt-columns { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .qdpt-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: rgba(255, 255, 255, .015); border: 1px solid rgba(255, 255, 255, .06); border-radius: 8px; overflow: hidden; }
+        .qdpt-col-head { padding: 7px 10px; color: #f0e6d2; font: 700 13px Cinzel, "Cinzel Fallback", serif; border-bottom: 1px solid rgba(200, 162, 78, .18); }
+        .qdpt-list { flex: 1 1 auto; min-height: 120px; max-height: 52vh; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+        .qdpt-empty { padding: 16px 8px; text-align: center; color: #7f8e99; font-size: 12.5px; }
+        .qdpt-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; background: rgba(255, 255, 255, .02); border: 1px solid rgba(255, 255, 255, .05); border-radius: 7px; cursor: pointer; color: #e9e2d0; }
+        .qdpt-row:hover, .qdpt-row:focus-visible { background: rgba(200, 170, 110, .08); border-color: rgba(200, 170, 110, .3); outline: none; }
+        .qdpt-row-icon { width: 34px; height: 34px; object-fit: contain; flex: none; }
+        .qdpt-row-icon.px { image-rendering: pixelated; }
+        .qdpt-row-text { flex: 1 1 auto; min-width: 0; }
+        .qdpt-row-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .qdpt-row-meta { font-size: 11.5px; color: #9fb0bd; overflow-wrap: anywhere; }
+        .qdpt-arrow { flex: none; color: #e2c078; font-weight: 800; font-size: 16px; padding: 0 2px; }
+        .qdpt-lock { flex: none; width: 26px; height: 26px; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; font-size: 13px; opacity: .45; }
+        .qdpt-lock:hover, .qdpt-lock.on { opacity: 1; }
+        .qdpt-lock.on { background: rgba(200, 162, 78, .12); border-color: rgba(200, 162, 78, .5); }
+        .qdpt-foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-top: 1px solid rgba(200, 162, 78, .2); }
+        .qdpt-hint { margin-right: auto; color: #9fb0bd; font-size: 12px; }
+        .qdpt-family-head { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; color: #e9e2d0; font-size: 12px; }
+        .qdpt-family-head span { color: #9fb0bd; }
+        @media (max-width: 760px) {
+            .qdpt-columns { grid-template-columns: minmax(0, 1fr); }
+            .qdpt-list { max-height: 36vh; }
+            .qdpt-filterbar input[type="number"], .qdpt-filterbar input[type="text"] { flex-basis: 84px; width: 84px; }
         }
-        .portable-depot-item-filters {
-            flex-basis: 100%;
-            display: grid;
-            grid-template-columns: minmax(min(220px,100%), 1fr) auto;
-            gap: 6px;
-            padding: 9px;
-            background: rgba(255, 255, 255, .02);
-            border: 1px solid rgba(255, 255, 255, .05);
-            border-radius: 8px;
+        @media (max-width: 480px) {
+            .qdpt-window { max-height: 94vh; }
+            .qdpt-head, .qdpt-foot { padding: 8px 10px; }
+            .qdpt-body { padding: 8px; }
+            .qdpt-tab { padding: 6px 7px; font-size: 11.5px; }
+            .qdpt-hint { width: 100%; margin-right: 0; }
         }
-        .portable-depot-item-filters input { min-width: 0; }
-        .portable-depot-poke-filters input, .portable-depot-poke-filters select { min-width: 0; }
-        .portable-depot-clear-filters { min-height: 28px; padding: 5px 10px; cursor: pointer; }
         .portable-shop-heading {
             margin: 8px 0 0;
             padding: 7px 3px 5px;
             color: rgb(240, 230, 210);
             border-bottom: 1px solid rgba(200, 170, 110, .2);
             font: 700 14px Cinzel, "Cinzel Fallback", serif;
-        }
-        @media (max-width: 760px) {
-            .portable-depot-poke-filters { grid-template-columns: 1fr 1fr; }
-            .portable-depot-poke-filters input:first-child { grid-column: 1 / -1; }
-            .portable-depot-item-filters { grid-template-columns: minmax(0, 1fr) auto; }
         }
 
         .dex-script-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 10px; border-top: 1px solid #1a2d3a; }
@@ -2980,7 +3004,7 @@ html.script-dock-wrap .game-dock {
     transform: translateX(-50%) !important;
     height: auto !important;
     max-height: calc(100vh - 16px) !important;
-    width: auto !important;
+    width: max-content !important;
     max-width: min(96vw, 1200px) !important;
     min-width: 0 !important;
     padding: 6px !important;
@@ -2991,7 +3015,11 @@ html.script-dock-wrap .game-dock {
     overflow: visible !important;
     box-sizing: border-box !important;
     display: flex !important;
-    flex-direction: column !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: center !important;
+    align-content: center !important;
     gap: 4px !important;
 }
 
@@ -3367,6 +3395,45 @@ html.script-dock-wrap .ah-panel {
         });
     }
 
+    function findDockAction(guide, labelPattern) {
+        const byGuide = document.querySelector(`[data-guide="${guide}"]`);
+        if (byGuide) return byGuide;
+        const matches = button => {
+            if (button.closest('#script-sidebar')) return false;
+            const label = button.title || button.getAttribute('aria-label') || button.textContent.trim();
+            return labelPattern.test(label);
+        };
+        const buttons = Array.from(document.querySelectorAll('button'));
+        return buttons.find(button => button.closest('nav') && matches(button)) || buttons.find(matches) || null;
+    }
+
+    function waitForDockAction(guide, labelPattern, timeoutMs) {
+        return new Promise(resolve => {
+            const deadline = Date.now() + timeoutMs;
+            const check = () => {
+                const action = findDockAction(guide, labelPattern);
+                if (action || Date.now() >= deadline) {
+                    resolve(action);
+                    return;
+                }
+                setTimeout(check, 50);
+            };
+            check();
+        });
+    }
+
+    // Os itens do dock agora ficam em submenus (ex.: Mundo > Mapa), então abre o grupo se o item não estiver visível.
+    async function openDockAction(guide, labelPattern, groupGuide, groupLabelPattern) {
+        let action = findDockAction(guide, labelPattern);
+        if (!action && groupGuide) {
+            findDockAction(groupGuide, groupLabelPattern)?.click();
+            action = await waitForDockAction(guide, labelPattern, 1200);
+        }
+        if (!action) return false;
+        action.click();
+        return true;
+    }
+
     async function teleportToTarget(huntName, { silent = false } = {}) {
         const notify = (message, options) => { if (!silent) showScriptNotice(message, options); };
         hideDropTooltip();
@@ -3377,12 +3444,11 @@ html.script-dock-wrap .ah-panel {
 
         await loadMapMarkersData();
 
-        const mapBtn = document.querySelector('button[data-guide="dock-map"]');
         let mapWindow = document.querySelector('.map-window');
 
         const mapIsVisible = mapWindow && getComputedStyle(mapWindow).display !== 'none';
         if (!mapIsVisible) {
-            if (mapBtn) mapBtn.click();
+            await openDockAction('dock-map', /^(Map|Mapa)$/i, 'dock-world', /^(World|Mundo)$/i);
             mapWindow = await waitForElement('.map-window', 1200);
         }
 
@@ -3521,7 +3587,7 @@ html.script-dock-wrap .ah-panel {
         sidebar.dataset.location = location;
         if (location === 'hunt') {
             sidebar.querySelectorAll('.script-shop-menu').forEach(menu => { menu.hidden = true; });
-            document.querySelector('.portable-depot-backdrop')?.remove();
+            document.querySelector('.qdpt-backdrop')?.remove();
             document.querySelector('.script-market-backdrop')?.remove();
         }
     const shopsBtn = document.getElementById('dock-btn-shops');
@@ -3556,11 +3622,85 @@ html.script-dock-wrap .ah-panel {
         if (button?.disabled) return;
         if (button) button.disabled = true;
         try {
-            const moved = await teleportToTarget('Cerulean', { silent: true });
+            const opened = await openDockAction('dock-home', /^(Back to|Voltar para) /i, 'dock-world', /^(World|Mundo)$/i);
+            const moved = opened || await teleportToTarget('Cerulean', { silent: true });
             if (!moved) showScriptNotice('Não foi possível localizar Cerulean no mapa.', { isError: true });
         } finally {
             if (button) button.disabled = false;
         }
+    }
+
+    const DAILY_GIFT_CLAIMED_KEY = 'qql.dailyGift.claimedDay';
+
+    function getTodayKey() {
+        const now = new Date();
+        return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+    }
+
+    function isDailyGiftPending() {
+        return localStorage.getItem(DAILY_GIFT_CLAIMED_KEY) !== getTodayKey();
+    }
+
+    function updateDailyGiftButton() {
+        const button = document.getElementById('dock-btn-daily-gift');
+        if (!button) return;
+        const pending = isDailyGiftPending();
+        button.classList.toggle('is-pending', pending);
+        const title = pending ? 'Daily Gift — ainda não resgatado' : 'Daily Gift — já resgatado hoje';
+        if (button.title !== title) button.title = title;
+    }
+
+    function markDailyGiftClaimed() {
+        localStorage.setItem(DAILY_GIFT_CLAIMED_KEY, getTodayKey());
+        updateDailyGiftButton();
+    }
+
+    async function openDailyGift() {
+        const opened = await openDockAction('dock-daily', /^Daily Gift$/i, 'dock-challenges', /^(Battles|Batalhas|Desafios)$/i);
+        if (!opened) showScriptNotice('Não encontrei Daily Gift no menu (Battles / Desafios).', { isError: true });
+    }
+
+    // Retorna undefined se a janela do Daily Gift estiver fechada, null se não há mais resgate disponível.
+    function findDailyGiftClaimButton() {
+        const heading = Array.from(document.querySelectorAll('h1, h2, h3, h4')).find(h => /^Daily Gift$/i.test(h.textContent.trim()));
+        if (!heading) return undefined;
+        let scope = heading.parentElement;
+        while (scope && scope !== document.body && !scope.querySelector('button')) scope = scope.parentElement;
+        return Array.from(scope?.querySelectorAll('button') || []).find(button => /(^|\s)(claim|resgatar|resgate)$/i.test(button.textContent.trim())) || null;
+    }
+
+    function syncDailyGiftFromWindow() {
+        const claimButton = findDailyGiftClaimButton();
+        if (claimButton === undefined) return;
+        if (claimButton && !claimButton.disabled) {
+            localStorage.removeItem(DAILY_GIFT_CLAIMED_KEY);
+            updateDailyGiftButton();
+        } else {
+            markDailyGiftClaimed();
+        }
+    }
+
+    function injectDailyGiftButton(sidebar) {
+        if (document.getElementById('dock-btn-daily-gift')) return;
+        const button = document.createElement('button');
+        button.id = 'dock-btn-daily-gift';
+        button.className = 'dock-btn';
+        button.type = 'button';
+        button.textContent = '🎁';
+        button.addEventListener('click', openDailyGift);
+        sidebar.appendChild(button);
+        updateDailyGiftButton();
+
+        // Lê o estado direto da janela do Daily Gift sempre que ela é aberta (pelo script ou manualmente).
+        document.addEventListener('click', event => {
+            const clicked = event.target.closest?.('button');
+            if (!clicked || clicked.closest('#script-sidebar')) return;
+            if (/^Daily Gift$/i.test(clicked.textContent.trim())) {
+                setTimeout(syncDailyGiftFromWindow, 1000);
+            } else if (isDailyGiftPending() && findDailyGiftClaimButton() === clicked) {
+                markDailyGiftClaimed();
+            }
+        }, true);
     }
 
     function injectQuickTPButton() {
@@ -3613,6 +3753,8 @@ html.script-dock-wrap .ah-panel {
             sidebar.appendChild(depotButton);
         }
 
+        injectDailyGiftButton(sidebar);
+
         if (!document.getElementById('dock-btn-city')) {
             const cityButton = document.createElement('button');
             cityButton.id = 'dock-btn-city';
@@ -3625,9 +3767,8 @@ html.script-dock-wrap .ah-panel {
             sidebar.appendChild(cityButton);
         }
         syncSidebarLocation();
+        updateDailyGiftButton();
     }
-
-    let configDropdownCloseHandler = null;
 
     function injectConfigTab() {
         const cfgWindow = document.querySelector('.cfg-window');
@@ -4933,52 +5074,125 @@ html.script-dock-wrap .ah-panel {
 
     async function showPortableDepot() {
         if (getSidebarLocation() === 'hunt') {
-            showScriptNotice('O Depot não está disponível durante hunts.');
+            showScriptNotice('O Depósito não está disponível durante hunts.');
             return;
         }
-        document.querySelector('.portable-depot-backdrop')?.remove();
+        document.querySelector('.qdpt-backdrop')?.remove();
 
         const backdrop = document.createElement('div');
-        backdrop.className = 'sell-confirm-backdrop portable-depot-backdrop';
+        backdrop.className = 'qdpt-backdrop';
         backdrop.innerHTML = `
-            <div class="sell-confirm-modal" style="width:780px;max-width:95vw;">
-                <div class="sell-confirm-title">
-                    <span>📦 Depot</span>
-                    <button class="mk-bulk-btn depot-tab active" data-tab="items" type="button" style="margin-left:auto;">Itens</button>
-                    <button class="mk-bulk-btn depot-tab" data-tab="pokemon" type="button">Pokémon</button>
-                    <button class="mk-bulk-btn depot-tab" data-tab="breed" type="button">Breeding Box</button>
-                    <span class="portable-depot-family-tabs"></span>
-                    <button class="mk-bulk-btn portable-depot-refresh" type="button" title="Atualizar listas e cadeados">Atualizar</button>
-                    <button class="portable-depot-close" type="button" style="background:none;border:0;color:#a0aec0;font-size:20px;cursor:pointer;">×</button>
+            <div class="qdpt-window" role="dialog" aria-label="Depósito">
+                <div class="qdpt-head">
+                    <span class="qdpt-title">📦 Depósito</span>
+                    <span class="qdpt-head-actions">
+                        <button class="qdpt-btn qdpt-refresh" type="button" title="Atualizar listas e cadeados">↻ Atualizar</button>
+                        <button class="qdpt-btn qdpt-close" type="button" aria-label="Fechar">×</button>
+                    </span>
                 </div>
-                <div class="sell-confirm-body">
-                    <div class="portable-depot-status" style="color:#a0aec0;text-align:center;padding:16px;">Carregando Depot...</div>
-                    <div class="portable-depot-content"></div>
+                <div class="qdpt-tabs">
+                    <button class="qdpt-tab on" data-tab="items" type="button">🎒 Itens</button>
+                    <button class="qdpt-tab" data-tab="pokemon" type="button">⚔ Pokémon</button>
+                    <button class="qdpt-tab" data-tab="breed" type="button">🥚 Breeding Box</button>
+                    <span class="qdpt-family-tabs"></span>
                 </div>
+                <div class="qdpt-body">
+                    <div class="qdpt-status">Carregando Depósito...</div>
+                    <div class="qdpt-filters"></div>
+                    <div class="qdpt-columns"></div>
+                </div>
+                <div class="qdpt-foot"></div>
             </div>
         `;
         document.body.appendChild(backdrop);
 
-        const close = () => backdrop.remove();
-        backdrop.querySelector('.portable-depot-close').addEventListener('click', close);
+        const close = () => {
+            document.removeEventListener('keydown', onEscape);
+            backdrop.remove();
+        };
+        const onEscape = event => {
+            if (event.key === 'Escape') close();
+        };
+        document.addEventListener('keydown', onEscape);
+        backdrop.querySelector('.qdpt-close').addEventListener('click', close);
         backdrop.addEventListener('click', event => {
             if (event.target === backdrop) close();
         });
 
-        const status = backdrop.querySelector('.portable-depot-status');
-        const content = backdrop.querySelector('.portable-depot-content');
-        const familyTabs = backdrop.querySelector('.portable-depot-family-tabs');
+        const win = backdrop.querySelector('.qdpt-window');
+        const status = backdrop.querySelector('.qdpt-status');
+        const filtersEl = backdrop.querySelector('.qdpt-filters');
+        const columnsEl = backdrop.querySelector('.qdpt-columns');
+        const footEl = backdrop.querySelector('.qdpt-foot');
+        const familyTabs = backdrop.querySelector('.qdpt-family-tabs');
+        const BREED_BULK_LIMIT = 200;
+        const TYPE_LABELS = { normal: 'Normal', fire: 'Fogo', water: 'Água', electric: 'Elétrico', grass: 'Planta', ice: 'Gelo', fighting: 'Lutador', poison: 'Veneno', ground: 'Terra', flying: 'Voador', psychic: 'Psíquico', bug: 'Inseto', rock: 'Pedra', ghost: 'Fantasma', dragon: 'Dragão', dark: 'Sombrio', steel: 'Aço', fairy: 'Fada' };
+        const ITEM_CATEGORY_LABELS = { heal: 'Cura', revive: 'Revive', stone: 'Pedra', vitamin: 'Vitamina', loot: 'Loot', misc: 'Diversos', energy: 'Energia', ball: 'Pokébola', item: 'Item' };
+        const QUALITY_GRADES = ['Fraca', 'Comum', 'Incomum', 'Rara', 'Épica', 'Lendária', 'Mítica', 'Anciã', 'Divina'];
+        const newItemFilters = () => ({ name: '', category: '', sort: 'default' });
+        const newPokeFilters = () => ({ name: '', type: '', shinyOnly: false, levelMin: '', levelMax: '', ivMin: '', ivMax: '', qualityMin: '', qualityMax: '', sort: 'level-desc', hiddenGrades: new Set() });
+        const filterStates = {
+            items: newItemFilters(),
+            pokemon: newPokeFilters(),
+            breed: newPokeFilters(),
+            'family-items': newItemFilters(),
+            'family-pokemon': newPokeFilters()
+        };
         let activeTab = 'items';
         let depotData = null;
         let pokes = [];
         let inventory = [];
         let familyData = null;
+        let visibleBreed = { box: [], breeding: [] };
         let busy = false;
-        const depotPokeFilters = { name: '', ivMin: '', ivMax: '', qualityMin: '', qualityMax: '', sort: 'level-desc' };
-        const familyPokeFilters = { name: '', ivMin: '', ivMax: '', qualityMin: '', qualityMax: '', sort: 'level-desc' };
-        const depotItemFilters = { name: '' };
-        const familyItemFilters = { name: '' };
 
+        const isTeamPoke = poke => Boolean(poke.team) && !String(poke.id).startsWith('team-');
+        const isBreedBlocked = entry => Boolean(entry.starter || entry.isDitto || Number(entry.speciesId) === 132 || entry.listed);
+        const normalizeDepotSearch = value => String(value || '')
+            .normalize('NFKD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLocaleLowerCase()
+            .trim();
+        const numberOrNull = value => {
+            const text = String(value ?? '').trim().replace(',', '.');
+            const number = Number(text);
+            return text && Number.isFinite(number) ? number : null;
+        };
+        const inRange = (value, min, max) => (min === null || value >= min) && (max === null || value <= max);
+        const pokeTypes = entry => {
+            const explicit = [entry.type1, entry.type2, ...(Array.isArray(entry.types) ? entry.types : [])]
+                .filter(Boolean)
+                .map(type => String(type).toLowerCase());
+            return explicit.length ? [...new Set(explicit)] : (POKEMON_TYPES[normalizePokemonName(entry.name || '')] || []);
+        };
+        const itemRef = itemId => {
+            const key = String(itemId);
+            return [...(depotData?.inventory || []), ...(depotData?.depot || [])]
+                .find(item => String(item.itemId ?? item.id) === key)
+                || globalItemApiData.get(key)
+                || {};
+        };
+        const enrichItem = (item, itemId) => {
+            const ref = itemRef(itemId);
+            return {
+                ...item,
+                id: itemId,
+                itemId,
+                name: item.name || ref.name || `Item #${itemId}`,
+                icon: item.icon || ref.icon || '',
+                category: item.category || ref.category || '',
+                npcPrice: item.npcPrice ?? ref.npcPrice ?? 0
+            };
+        };
+        const familyBagItems = () => inventory
+            .filter(item => Number(item.quantity) > 0)
+            .map(item => enrichItem(item, item.itemId));
+        const familyStoredItems = () => (familyData?.depot?.items || [])
+            .map(item => enrichItem(item, item.itemId ?? item.id));
+
+        const reloadDepot = async () => {
+            depotData = await gameApiRequest('/api/game/depot');
+        };
         const refreshPokemon = async () => {
             const response = await requestDepotEvent('pokes', { type: 'pokes-get' });
             if (!Array.isArray(response.list)) throw new Error('Lista de Pokémon inválida.');
@@ -5013,463 +5227,469 @@ html.script-dock-wrap .ah-panel {
             );
             if (!confirmed) return false;
             await updateLock(entry, kind);
-            render();
             return true;
         };
 
+        const assertFamilyMovable = () => {
+            const family = familyData?.family;
+            if (!family) throw new Error('Família indisponível.');
+            if (family.frozen) throw new Error('O depósito da família está congelado.');
+            if (family.movesUsed >= family.movesCap) throw new Error('O limite diário de movimentos foi atingido.');
+        };
         const familyAction = async payload => {
-            if (!familyData?.family) throw new Error('Família indisponível.');
-            const family = familyData.family;
-            if (family.frozen || family.movesUsed >= family.movesCap) {
-                throw new Error(family.frozen
-                    ? 'O depósito da família está congelado.'
-                    : 'O limite diário de movimentos foi atingido.');
-            }
+            assertFamilyMovable();
             const response = await requestDepotEvent('family', { type: 'family-action', ...payload });
             if (!response?.family) throw new Error('O servidor não confirmou a transferência familiar.');
             familyData = response;
-            if (payload.action === 'item') {
-                await Promise.all([refreshInventory(), gameApiRequest('/api/game/depot').then(data => { depotData = data; })]);
-            } else await refreshPokemon();
+            if (payload.action === 'item') await Promise.all([refreshInventory(), reloadDepot()]);
+            else await refreshPokemon();
         };
 
-        const makeFamilyColumn = (title, entries, direction, kind) => {
-            const column = document.createElement('section');
-            column.style.cssText = 'flex:1;min-width:min(260px,100%);background:#0d1822;border:1px solid #243545;border-radius:10px;padding:10px;max-height:52vh;overflow:auto;';
-            const heading = document.createElement('div');
-            heading.style.cssText = 'font-weight:800;color:#e7edf4;margin:2px 4px 10px;';
-            heading.textContent = `${title} (${entries.length})`;
-            column.appendChild(heading);
-            if (!entries.length) {
-                const empty = document.createElement('div');
-                empty.style.cssText = 'color:#7f91a3;text-align:center;padding:28px 8px;';
-                empty.textContent = 'Nenhum conteúdo disponível.';
-                column.appendChild(empty);
-                return column;
-            }
-            entries.forEach(entry => {
-                const row = document.createElement('button');
-                row.type = 'button';
-                row.style.cssText = 'display:flex;width:100%;align-items:center;gap:9px;background:#13222f;color:#e7edf4;border:1px solid #263b4c;border-radius:8px;padding:8px;margin:0 0 7px;cursor:pointer;text-align:left;';
-                const icon = document.createElement('img');
-                icon.src = kind === 'item' ? normalizeGameItemIcon(entry.icon) : getPokemonIconUrl(entry.speciesId);
-                icon.alt = entry.name || '';
-                icon.style.cssText = `width:34px;height:34px;object-fit:contain;${kind === 'pokemon' ? 'image-rendering:pixelated;' : ''}flex:none;`;
-                icon.onerror = () => { icon.style.visibility = 'hidden'; };
-                const label = document.createElement('span');
-                label.style.cssText = 'min-width:0;flex:1;font-weight:700;';
-                label.textContent = kind === 'item'
-                    ? `${entry.name || `Item #${entry.itemId}`} · ${Number(entry.quantity || 0).toLocaleString('pt-BR')}`
-                    : `${entry.name || entry.speciesId} · Nv ${Number(entry.level || 0)} · IV ${Number(entry.ivTotal || 0)} · ${formatPokemonQualityWithPotential(entry.quality, entry.ivTotal)}${direction === 'deposit' ? ` · ${entry.team ? 'Equipe' : 'Box'}` : ''}`;
-                if (kind === 'pokemon') {
-                    const rarity = getPokemonQualityInfo(entry.quality);
-                    if (rarity) label.style.color = rarity.color;
-                }
-                const action = document.createElement('span');
-                action.style.cssText = 'color:#64c8ff;font-size:12px;font-weight:800;';
-                action.textContent = direction === 'deposit' ? 'Depositar →' : '← Retirar';
-                row.append(icon, label);
-                if (kind === 'pokemon') {
-                    const lock = document.createElement('span');
-                    lock.textContent = isNativeLocked(entry) ? '🔒' : '🔓';
-                    lock.title = 'Proteger/desproteger Pokémon';
-                    lock.setAttribute('role', 'button'); lock.tabIndex = 0;
-                    lock.style.cssText = 'padding:5px;font-size:16px;cursor:pointer;';
-                    lock.addEventListener('click', async event => {
-                        event.preventDefault(); event.stopPropagation();
-                        if (busy) return;
-                        busy = true;
-                        try { await updateLock(entry, 'pokemon'); render(); }
-                        catch (error) { showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message, true); }
-                        finally { busy = false; }
-                    });
-                    lock.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); lock.click(); } });
-                    row.appendChild(lock);
-                } else {
-                    const reason = getItemProtectionReason(entry);
-                    const lock = document.createElement('span');
-                    lock.textContent = reason ? '🔒' : '🔓';
-                    lock.title = reason ? `Bloqueado por: ${reason}. Clique para desbloquear.` : 'Clique para bloquear pelo cadeado nativo do Mark';
-                    lock.setAttribute('role', 'button'); lock.tabIndex = 0;
-                    lock.style.cssText = 'padding:5px;font-size:16px;cursor:pointer;';
-                    lock.addEventListener('click', async event => {
-                        event.preventDefault(); event.stopPropagation();
-                        if (busy) return;
-                        busy = true;
-                        try { await updateLock(entry, 'item'); render(); }
-                        catch (error) { showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message, true); }
-                        finally { busy = false; }
-                    });
-                    lock.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); lock.click(); } });
-                    row.appendChild(lock);
-                }
-                row.appendChild(action);
-                row.addEventListener('click', async () => {
-                    if (busy) return;
-                    busy = true;
-                    try {
-                        if (familyData?.family?.frozen || familyData?.family?.movesUsed >= familyData?.family?.movesCap) {
-                            throw new Error(familyData.family.frozen ? 'O depósito da família está congelado.' : 'O limite diário de movimentos foi atingido.');
-                        }
-                        const destination = direction === 'deposit' ? 'o depósito da família' : 'a mochila';
-                        if (kind === 'item') {
-                            const available = Math.max(1, Math.floor(Number(entry.quantity) || 1));
-                            const quantity = await showScriptQuantityPrompt(`Quantidade de ${entry.name || `Item #${entry.itemId}`}:`, available);
-                            if (!quantity || !await unlockForMove(entry, kind, destination)) return;
-                            await familyAction({ action: 'item', dir: direction, itemId: entry.itemId ?? entry.id, quantity });
-                        } else {
-                            const locked = isNativeLocked(entry);
-                            if (!await unlockForMove(entry, kind, direction === 'deposit' ? 'o depósito da família' : 'o Box')) return;
-                            if (!locked && !await showScriptConfirm(
-                                `${direction === 'deposit' ? 'Depositar' : 'Retirar'} ${entry.name || 'este Pokémon'} no depósito da família?`,
-                                { title: 'Depósito da família' }
-                            )) return;
-                            await familyAction({ action: 'poke', dir: direction, capturedId: entry.id });
-                        }
-                        render();
-                    } catch (error) {
-                        showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message || 'Não foi possível mover.', true);
-                        render();
-                    } finally {
-                        busy = false;
-                    }
-                });
-                column.appendChild(row);
+        const moveDepotItem = async (entry, dir) => {
+            const destination = dir === 'store' ? 'o Depósito' : 'a mochila';
+            if (!await unlockForMove(entry, 'item', destination)) return;
+            await gameApiRequest('/api/game/depot/move', {
+                method: 'POST',
+                body: JSON.stringify({ itemId: entry.id, dir })
             });
+            await Promise.all([reloadDepot(), refreshInventory()]);
+        };
+        const storeAllItems = async () => {
+            const bag = depotData?.inventory || [];
+            const movable = bag.filter(item => !getItemProtectionReason(item));
+            const protectedCount = bag.length - movable.length;
+            if (!movable.length) throw new Error('Não há itens desprotegidos na mochila.');
+            const confirmed = await showScriptConfirm(
+                `Guardar ${movable.length} tipo(s) de item no Depósito?${protectedCount ? ` ${protectedCount} item(ns) protegido(s) ficam na mochila.` : ''}`,
+                { title: 'Guardar tudo', confirmLabel: 'Guardar tudo' }
+            );
+            if (!confirmed) return;
+            let moved = 0;
+            let failure = null;
+            for (const item of movable) {
+                try {
+                    await gameApiRequest('/api/game/depot/move', {
+                        method: 'POST',
+                        body: JSON.stringify({ itemId: item.id, dir: 'store' })
+                    });
+                    moved += 1;
+                } catch (error) {
+                    failure = error;
+                    break;
+                }
+            }
+            await Promise.all([reloadDepot(), refreshInventory()]);
+            if (failure && !moved) throw failure;
+            showWindowMessage(win, `${moved} item(ns) guardado(s).${failure ? ` Parou: ${failure.message}` : ''}`, Boolean(failure));
+        };
+
+        const movePokemon = async (entry, dir) => {
+            if (dir === 'withdraw' && entry.listed) throw new Error('Pokémon anunciado não pode ser enviado à equipe.');
+            if (dir === 'withdraw' && pokes.filter(isTeamPoke).length >= 6) throw new Error('A equipe já está cheia.');
+            if (!await unlockForMove(entry, 'pokemon', dir === 'store' ? 'o Box' : 'a equipe')) return;
+            const result = await requestDepotEvent('pokes', { type: dir === 'store' ? 'poke-store' : 'poke-withdraw', pokeId: entry.id });
+            if (!Array.isArray(result.list)) throw new Error('O servidor não confirmou a lista de Pokémon.');
+            pokes = result.list;
+            const updated = pokes.find(poke => String(poke.id) === String(entry.id));
+            if (!updated || Boolean(updated.team) !== (dir === 'withdraw')) {
+                throw new Error('O Pokémon não foi transferido. A lista foi atualizada.');
+            }
+        };
+        const moveToBreeding = async (pokeIds, dir) => {
+            const result = await requestDepotEvent('breedbox-moved', { type: 'breedbox-move', dir, pokeIds });
+            await refreshPokemon();
+            return Number(result?.moved) || 0;
+        };
+        const moveBreedOne = async (entry, dir) => {
+            if (dir === 'in' && isBreedBlocked(entry)) throw new Error('Pokémon inicial, Ditto ou anunciado não pode ser enviado à Breeding Box.');
+            if (!await unlockForMove(entry, 'pokemon', dir === 'in' ? 'a Breeding Box' : 'o Box')) return;
+            if (await moveToBreeding([entry.id], dir) !== 1) throw new Error('O Pokémon não foi movido para a lista de breeding.');
+        };
+        const moveBreedBulk = async dir => {
+            const candidates = dir === 'in' ? visibleBreed.box : visibleBreed.breeding;
+            const eligible = candidates.filter(entry => !isNativeLocked(entry) && (dir === 'out' || !isBreedBlocked(entry)));
+            if (!eligible.length) throw new Error('Nenhum Pokémon filtrado pode ser movido.');
+            const batch = eligible.slice(0, BREED_BULK_LIMIT);
+            const ignored = candidates.length - eligible.length;
+            const notes = `${ignored ? ` ${ignored} ignorado(s) (bloqueado ou inicial/Ditto/anunciado).` : ''}${eligible.length > batch.length ? ` Limite de ${BREED_BULK_LIMIT} por vez: ${eligible.length - batch.length} ficam para depois.` : ''}`;
+            const verb = dir === 'in' ? 'Separar' : 'Devolver';
+            const target = dir === 'in' ? 'para a Breeding Box' : 'para o Box';
+            if (batch.length > 1 && !await showScriptConfirm(`${verb} ${batch.length} Pokémon ${target}?${notes}`, { title: 'Breeding Box', confirmLabel: verb })) return;
+            const moved = await moveToBreeding(batch.map(entry => entry.id), dir);
+            showWindowMessage(win, `${moved} Pokémon movido(s).${notes}`, moved === 0);
+        };
+
+        const familyMoveItem = async (entry, dir) => {
+            assertFamilyMovable();
+            const destination = dir === 'deposit' ? 'o depósito da família' : 'a mochila';
+            const name = entry.name || `Item #${entry.itemId}`;
+            const quantity = await showScriptQuantityPrompt(`Quantidade de ${name}:`, Math.max(1, Math.floor(Number(entry.quantity) || 1)));
+            if (!quantity || !await unlockForMove(entry, 'item', destination)) return;
+            await familyAction({ action: 'item', dir, itemId: entry.itemId ?? entry.id, quantity });
+        };
+        const familyMovePoke = async (entry, dir) => {
+            assertFamilyMovable();
+            const locked = isNativeLocked(entry);
+            if (!await unlockForMove(entry, 'pokemon', dir === 'deposit' ? 'o depósito da família' : 'o Box')) return;
+            if (!locked && !await showScriptConfirm(
+                `${dir === 'deposit' ? 'Depositar' : 'Retirar'} ${entry.name || 'este Pokémon'} no depósito da família?`,
+                { title: 'Depósito da família' }
+            )) return;
+            await familyAction({ action: 'poke', dir, capturedId: entry.id });
+        };
+
+        const runAction = async task => {
+            if (busy) return;
+            busy = true;
+            try {
+                await task();
+            } catch (error) {
+                showWindowMessage(win, error.message || 'Não foi possível concluir a ação.', true);
+            } finally {
+                busy = false;
+                if (backdrop.isConnected) render();
+            }
+        };
+
+        const makeIcon = (src, alt, pixelated) => {
+            const image = document.createElement('img');
+            image.className = `qdpt-row-icon${pixelated ? ' px' : ''}`;
+            image.alt = alt;
+            image.loading = 'lazy';
+            if (src) image.src = src;
+            else image.style.visibility = 'hidden';
+            image.onerror = () => { image.style.visibility = 'hidden'; };
+            return image;
+        };
+        const makeRow = onActivate => {
+            const row = document.createElement('div');
+            row.className = 'qdpt-row';
+            row.tabIndex = 0;
+            row.setAttribute('role', 'button');
+            row.addEventListener('click', () => onActivate());
+            row.addEventListener('keydown', event => {
+                if (event.target !== row || (event.key !== 'Enter' && event.key !== ' ')) return;
+                event.preventDefault();
+                onActivate();
+            });
+            return row;
+        };
+        const makeText = (title, meta) => {
+            const text = document.createElement('div');
+            text.className = 'qdpt-row-text';
+            const name = document.createElement('div');
+            name.className = 'qdpt-row-name';
+            name.textContent = title;
+            text.appendChild(name);
+            if (meta) text.appendChild(meta);
+            return text;
+        };
+        const makeMeta = (value, color) => {
+            const meta = document.createElement('div');
+            meta.className = 'qdpt-row-meta';
+            meta.textContent = value;
+            if (color) meta.style.color = color;
+            return meta;
+        };
+        const makeArrow = value => {
+            const arrow = document.createElement('span');
+            arrow.className = 'qdpt-arrow';
+            arrow.textContent = value;
+            return arrow;
+        };
+        const makeLock = (locked, title, toggle) => {
+            const lock = document.createElement('button');
+            lock.type = 'button';
+            lock.className = `qdpt-lock${locked ? ' on' : ''}`;
+            lock.textContent = locked ? '🔒' : '🔓';
+            lock.title = title;
+            lock.setAttribute('aria-label', title);
+            lock.addEventListener('click', event => {
+                event.stopPropagation();
+                runAction(toggle);
+            });
+            return lock;
+        };
+        const makeItemRow = (entry, arrow, onMove) => {
+            const reason = getItemProtectionReason(entry);
+            const category = entry.category ? (ITEM_CATEGORY_LABELS[entry.category] || entry.category) : '';
+            const row = makeRow(() => runAction(() => onMove(entry)));
+            row.append(
+                makeIcon(normalizeGameItemIcon(entry.icon), entry.name || '', false),
+                makeText(
+                    entry.name || `Item #${entry.itemId ?? entry.id}`,
+                    makeMeta([`${Number(entry.quantity || 0).toLocaleString('pt-BR')}×`, category].filter(Boolean).join(' · '))
+                ),
+                makeLock(
+                    Boolean(reason),
+                    reason ? `Bloqueado por: ${reason}. Clique para desbloquear.` : 'Clique para bloquear pelo cadeado nativo do Mark',
+                    () => updateLock(entry, 'item')
+                ),
+                makeArrow(arrow)
+            );
+            return row;
+        };
+        const makePokeRow = (entry, arrow, onMove, extraMeta = '') => {
+            const rarity = getPokemonQualityInfo(entry.quality);
+            const title = `${entry.name || entry.pokeId}${entry.leader ? ' ⚔' : ''}${entry.shiny ? ' ✨' : ''}${entry.starter ? ' ⭐' : ''}${entry.listed ? ' 🏷' : ''}`;
+            const meta = `Nv ${Number(entry.level || 0)} · IV ${Number(entry.ivTotal || 0)} · ${formatPokemonQualityWithPotential(entry.quality, entry.ivTotal)}${extraMeta}`;
+            const row = makeRow(() => runAction(() => onMove(entry)));
+            row.append(
+                makeIcon(getPokemonIconUrl(entry.speciesId), entry.name || '', true),
+                makeText(title, makeMeta(meta, rarity?.color)),
+                makeLock(isNativeLocked(entry), 'Proteger/desproteger Pokémon', () => updateLock(entry, 'pokemon')),
+                makeArrow(arrow)
+            );
+            return row;
+        };
+        const makeColumn = (title, entries, emptyText, buildRow) => {
+            const column = document.createElement('section');
+            column.className = 'qdpt-col';
+            const head = document.createElement('div');
+            head.className = 'qdpt-col-head';
+            head.textContent = `${title} · ${entries.length}`;
+            const list = document.createElement('div');
+            list.className = 'qdpt-list';
+            if (entries.length) entries.forEach(entry => list.appendChild(buildRow(entry)));
+            else list.innerHTML = `<div class="qdpt-empty">${escapeHTML(emptyText)}</div>`;
+            column.append(head, list);
             return column;
         };
 
-        const renderFamilyHeader = () => {
-            const family = familyData?.family;
-            if (!family) return;
-            const header = document.createElement('div');
-            header.style.cssText = 'flex-basis:100%;display:flex;justify-content:space-between;gap:12px;padding:9px 12px;background:#13222f;border:1px solid #263b4c;border-radius:8px;color:#cbd5e0;font-size:12px;';
-            header.innerHTML = `<strong>${escapeHTML(family.name)}</strong><span>${Number(family.movesUsed || 0)}/${Number(family.movesCap || 0)} movimentos hoje${family.frozen ? ' · congelado' : ''}</span>`;
-            content.appendChild(header);
+        const filterItems = (entries, filters) => {
+            const query = normalizeDepotSearch(filters.name);
+            return entries
+                .filter(entry => (!query || normalizeDepotSearch(entry.name || `Item #${entry.itemId ?? entry.id ?? ''}`).includes(query))
+                    && (!filters.category || entry.category === filters.category))
+                .sort((a, b) => {
+                    if (filters.sort === 'name') return String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR');
+                    if (filters.sort === 'qty-desc') return Number(b.quantity || 0) - Number(a.quantity || 0);
+                    if (filters.sort === 'price-desc') return Number(b.npcPrice || 0) - Number(a.npcPrice || 0);
+                    return 0;
+                });
+        };
+        const filterPokes = (entries, filters) => {
+            const query = normalizeDepotSearch(filters.name);
+            return entries
+                .filter(entry => {
+                    const grade = getPokemonQualityInfo(entry.quality)?.label;
+                    if (query && !normalizeDepotSearch(entry.name).includes(query)) return false;
+                    if (filters.type && !pokeTypes(entry).includes(filters.type)) return false;
+                    if (filters.shinyOnly && !entry.shiny) return false;
+                    if (!inRange(Number(entry.level || 0), numberOrNull(filters.levelMin), numberOrNull(filters.levelMax))) return false;
+                    if (!inRange(Number(entry.ivTotal || 0), numberOrNull(filters.ivMin), numberOrNull(filters.ivMax))) return false;
+                    if (!inRange(Number(entry.quality || 0), numberOrNull(filters.qualityMin), numberOrNull(filters.qualityMax))) return false;
+                    return !(grade && filters.hiddenGrades.has(grade));
+                })
+                .sort((a, b) => {
+                    if (filters.sort === 'level-asc') return Number(a.level || 0) - Number(b.level || 0);
+                    if (filters.sort === 'iv-desc') return Number(b.ivTotal || 0) - Number(a.ivTotal || 0);
+                    if (filters.sort === 'quality-desc') return Number(b.quality || 0) - Number(a.quality || 0);
+                    if (filters.sort === 'name') return String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR');
+                    return Number(b.level || 0) - Number(a.level || 0);
+                });
         };
 
-        const filterDepotPokemon = (entries, filters) => entries.filter(entry => {
-            const name = String(entry.name || '').toLocaleLowerCase();
-            const query = filters.name.trim().toLocaleLowerCase();
-            const iv = Number(entry.ivTotal || 0);
-            const quality = Number(entry.quality || 0);
-            const decimal = value => Number(String(value).replace(',', '.'));
-            if (query && !name.includes(query)) return false;
-            if (filters.ivMin !== '' && iv < Number(filters.ivMin)) return false;
-            if (filters.ivMax !== '' && iv > Number(filters.ivMax)) return false;
-            if (filters.qualityMin !== '' && quality < decimal(filters.qualityMin)) return false;
-            if (filters.qualityMax !== '' && quality > decimal(filters.qualityMax)) return false;
-            return true;
-        }).sort((a, b) => {
-            if (filters.sort === 'level-asc') return Number(a.level || 0) - Number(b.level || 0);
-            if (filters.sort === 'iv-desc') return Number(b.ivTotal || 0) - Number(a.ivTotal || 0);
-            if (filters.sort === 'quality-desc') return Number(b.quality || 0) - Number(a.quality || 0);
-            if (filters.sort === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
-            return Number(b.level || 0) - Number(a.level || 0);
-        });
-
-        const normalizeDepotItemSearch = value => String(value || '')
-            .normalize('NFKD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .toLocaleLowerCase()
-            .trim();
-
-        const filterDepotItems = (entries, filters) => {
-            const query = normalizeDepotItemSearch(filters.name);
-            if (!query) return entries;
-            return entries.filter(entry => normalizeDepotItemSearch(
-                entry.name || `Item #${entry.itemId ?? entry.id ?? ''}`
-            ).includes(query));
-        };
-
-        const makeDepotItemFilters = (filters, placeholder) => {
-            const controls = document.createElement('div');
-            controls.className = 'portable-depot-item-filters';
-            controls.innerHTML = `
-                <input type="search" class="portable-depot-item-search" placeholder="${escapeHTML(placeholder)}" autocomplete="off">
-                <button type="button" class="portable-depot-clear-filters">Limpar</button>`;
-            const input = controls.querySelector('.portable-depot-item-search');
-            input.value = filters.name;
-            input.addEventListener('input', () => {
-                filters.name = input.value;
-                render();
-                const replacement = content.querySelector('.portable-depot-item-search');
-                replacement?.focus();
-                replacement?.setSelectionRange?.(replacement.value.length, replacement.value.length);
+        const bindFilters = (bar, filters, createDefaults) => {
+            bar.querySelectorAll('[data-f]').forEach(control => {
+                const key = control.dataset.f;
+                if (control.type === 'checkbox') control.checked = Boolean(filters[key]);
+                else control.value = filters[key];
+                control.addEventListener(control.type === 'checkbox' || control.tagName === 'SELECT' ? 'change' : 'input', () => {
+                    filters[key] = control.type === 'checkbox' ? control.checked : control.value;
+                    renderColumns();
+                });
             });
-            controls.querySelector('.portable-depot-clear-filters').addEventListener('click', () => {
-                filters.name = '';
-                render();
-                content.querySelector('.portable-depot-item-search')?.focus();
+            bar.querySelectorAll('[data-grade]').forEach(chip => {
+                chip.addEventListener('click', () => {
+                    const grade = chip.dataset.grade;
+                    if (filters.hiddenGrades.has(grade)) filters.hiddenGrades.delete(grade);
+                    else filters.hiddenGrades.add(grade);
+                    chip.classList.toggle('on', !filters.hiddenGrades.has(grade));
+                    renderColumns();
+                });
             });
-            return controls;
+            bar.querySelector('[data-clear]').addEventListener('click', () => {
+                Object.assign(filters, createDefaults());
+                render();
+            });
         };
-
-        const makeDepotPokemonFilters = filters => {
-            const controls = document.createElement('div');
-            controls.className = 'portable-depot-poke-filters';
-            controls.innerHTML = `
-                <input type="text" data-filter="name" placeholder="Buscar Pokémon pelo nome">
-                <input type="number" data-filter="ivMin" min="0" max="192" placeholder="IV mín.">
-                <input type="number" data-filter="ivMax" min="0" max="192" placeholder="IV máx.">
-                <input type="text" inputmode="decimal" data-filter="qualityMin" placeholder="Qual. mín. (0,00)">
-                <input type="text" inputmode="decimal" data-filter="qualityMax" placeholder="Qual. máx. (0,00)">
-                <select data-filter="sort" aria-label="Ordenar Pokémon">
-                    <option value="level-desc">Maior nível</option>
-                    <option value="level-asc">Menor nível</option>
-                    <option value="iv-desc">Maior IV</option>
-                    <option value="quality-desc">Maior qualidade</option>
+        const makeItemFilterBar = (filters, placeholder, categoryEntries) => {
+            const bar = document.createElement('div');
+            bar.className = 'qdpt-filterbar';
+            const categories = [...new Set(categoryEntries.map(item => item.category).filter(Boolean))].sort();
+            bar.innerHTML = `
+                <input type="search" data-f="name" placeholder="${escapeHTML(placeholder)}" autocomplete="off">
+                <select data-f="category" aria-label="Categoria">
+                    <option value="">Todas as categorias</option>
+                    ${categories.map(category => `<option value="${escapeHTML(category)}">${escapeHTML(ITEM_CATEGORY_LABELS[category] || category)}</option>`).join('')}
+                </select>
+                <select data-f="sort" aria-label="Ordenar itens">
+                    <option value="default">Ordem padrão</option>
+                    <option value="name">Nome A–Z</option>
+                    <option value="qty-desc">Quantidade ↓</option>
+                    <option value="price-desc">Valor no NPC ↓</option>
+                </select>
+                <button class="qdpt-btn" data-clear type="button">Limpar</button>`;
+            bindFilters(bar, filters, newItemFilters);
+            return bar;
+        };
+        const makePokeFilterBar = filters => {
+            const bar = document.createElement('div');
+            bar.className = 'qdpt-filterbar';
+            const typeOptions = Object.entries(TYPE_LABELS).map(([key, label]) => `<option value="${key}">${label}</option>`).join('');
+            bar.innerHTML = `
+                <input type="search" data-f="name" placeholder="Buscar Pokémon pelo nome" autocomplete="off">
+                <select data-f="type" aria-label="Tipo"><option value="">Todos os tipos</option>${typeOptions}</select>
+                <label class="qdpt-check"><input type="checkbox" data-f="shinyOnly"> ✨ Shiny</label>
+                <select data-f="sort" aria-label="Ordenar Pokémon">
+                    <option value="level-desc">Nível ↓</option>
+                    <option value="level-asc">Nível ↑</option>
+                    <option value="iv-desc">IV ↓</option>
+                    <option value="quality-desc">Qualidade ↓</option>
                     <option value="name">Nome A–Z</option>
                 </select>
-                <button type="button" class="portable-depot-clear-filters">Limpar</button>`;
-            controls.querySelectorAll('[data-filter]').forEach(input => {
-                input.value = filters[input.dataset.filter];
-                input.addEventListener('input', () => {
-                    filters[input.dataset.filter] = input.value;
-                    render();
-                    const replacement = content.querySelector(`[data-filter="${input.dataset.filter}"]`);
-                    replacement?.focus();
-                    if (replacement && (replacement.type === 'text' || replacement.type === 'search')) {
-                        replacement.setSelectionRange(replacement.value.length, replacement.value.length);
-                    }
-                });
-            });
-            controls.querySelector('.portable-depot-clear-filters').addEventListener('click', () => {
-                Object.keys(filters).forEach(key => { filters[key] = key === 'sort' ? 'level-desc' : ''; });
-                render();
-            });
-            return controls;
+                <input type="number" data-f="levelMin" min="1" placeholder="Nv mín.">
+                <input type="number" data-f="levelMax" min="1" placeholder="Nv máx.">
+                <input type="number" data-f="ivMin" min="0" max="192" placeholder="IV mín.">
+                <input type="number" data-f="ivMax" min="0" max="192" placeholder="IV máx.">
+                <input type="text" inputmode="decimal" data-f="qualityMin" placeholder="Qual. mín. (1,20)">
+                <input type="text" inputmode="decimal" data-f="qualityMax" placeholder="Qual. máx.">
+                <div class="qdpt-chips">${QUALITY_GRADES.map(grade => `<button type="button" class="qdpt-chip${filters.hiddenGrades.has(grade) ? '' : ' on'}" data-grade="${grade}">${grade}</button>`).join('')}</div>
+                <button class="qdpt-btn" data-clear type="button">Limpar</button>`;
+            bindFilters(bar, filters, newPokeFilters);
+            return bar;
         };
-
-        const makeColumn = (title, entries, direction, emptyText, isPokemon = false) => {
-            const column = document.createElement('section');
-            column.style.cssText = 'flex:1;min-width:min(260px,100%);background:#0d1822;border:1px solid #243545;border-radius:10px;padding:10px;max-height:58vh;overflow:auto;';
-            const heading = document.createElement('div');
-            heading.style.cssText = 'font-weight:800;color:#e7edf4;margin:2px 4px 10px;';
-            heading.textContent = `${title} (${entries.length})`;
-            column.appendChild(heading);
-
-            if (!entries.length) {
-                const empty = document.createElement('div');
-                empty.style.cssText = 'color:#7f91a3;text-align:center;padding:28px 8px;';
-                empty.textContent = emptyText;
-                column.appendChild(empty);
-                return column;
+        const makeFamilyHeader = () => {
+            const family = familyData?.family;
+            const head = document.createElement('div');
+            head.className = 'qdpt-family-head';
+            if (family) {
+                head.innerHTML = `<strong>${escapeHTML(family.name)}</strong><span>${Number(family.movesUsed || 0)}/${Number(family.movesCap || 0)} movimentos hoje${family.frozen ? ' · congelado' : ''}</span>`;
             }
-
-            entries.forEach(entry => {
-                const row = document.createElement('button');
-                row.type = 'button';
-                row.style.cssText = 'display:flex;width:100%;align-items:center;gap:9px;background:#13222f;color:#e7edf4;border:1px solid #263b4c;border-radius:8px;padding:8px;margin:0 0 7px;cursor:pointer;text-align:left;';
-                const image = document.createElement('img');
-                if (isPokemon) {
-                    image.src = getPokemonIconUrl(entry.speciesId);
-                    image.alt = entry.name || '';
-                    image.style.cssText = 'width:34px;height:34px;object-fit:contain;image-rendering:pixelated;flex:none;';
-                    image.onerror = () => { image.style.visibility = 'hidden'; };
-                } else {
-                    image.src = normalizeGameItemIcon(entry.icon);
-                    image.alt = entry.name || '';
-                    image.style.cssText = 'width:34px;height:34px;object-fit:contain;flex:none;';
-                    image.onerror = () => { image.style.visibility = 'hidden'; };
-                }
-                const label = document.createElement('span');
-                label.style.cssText = 'min-width:0;flex:1;font-weight:700;';
-                label.textContent = isPokemon
-                    ? `${entry.name || entry.pokeId} · Nv ${Number(entry.level || 0)} · IV ${Number(entry.ivTotal || 0)} · ${formatPokemonQualityWithPotential(entry.quality, entry.ivTotal)}`
-                    : `${entry.name} · ${Number(entry.quantity || 0).toLocaleString('pt-BR')}`;
-                if (isPokemon) {
-                    const rarity = getPokemonQualityInfo(entry.quality);
-                    if (rarity) label.style.color = rarity.color;
-                }
-                const action = document.createElement('span');
-                action.style.cssText = 'color:#64c8ff;font-size:12px;font-weight:800;';
-                action.textContent = direction === 'store' ? 'Guardar →' : direction === 'in' ? 'Separar →' : direction === 'out' ? '← Devolver' : '← Retirar';
-                row.append(image, label);
-                if (isPokemon) {
-                    const lock = document.createElement('span');
-                    lock.textContent = isNativeLocked(entry) ? '🔒' : '🔓';
-                    lock.title = 'Proteger/desproteger Pokémon';
-                    lock.setAttribute('role', 'button'); lock.tabIndex = 0;
-                    lock.style.cssText = 'padding:5px;font-size:16px;cursor:pointer;';
-                    lock.addEventListener('click', async event => {
-                        event.preventDefault(); event.stopPropagation();
-                        if (busy) return;
-                        busy = true;
-                        try { await updateLock(entry, 'pokemon'); render(); }
-                        catch (error) { showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message, true); }
-                        finally { busy = false; }
-                    });
-                    lock.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); lock.click(); } });
-                    row.appendChild(lock);
-                } else {
-                    const reason = getItemProtectionReason(entry);
-                    const lock = document.createElement('span');
-                    lock.textContent = reason ? '🔒' : '🔓';
-                    lock.title = reason ? `Bloqueado por: ${reason}. Clique para desbloquear.` : 'Clique para bloquear pelo cadeado nativo do Mark';
-                    lock.setAttribute('role', 'button'); lock.tabIndex = 0;
-                    lock.style.cssText = 'padding:5px;font-size:16px;cursor:pointer;';
-                    lock.addEventListener('click', async event => {
-                        event.preventDefault(); event.stopPropagation();
-                        if (busy) return;
-                        busy = true;
-                        try { await updateLock(entry, 'item'); render(); }
-                        catch (error) { showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message, true); }
-                        finally { busy = false; }
-                    });
-                    lock.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); lock.click(); } });
-                    row.appendChild(lock);
-                }
-                row.appendChild(action);
-                row.addEventListener('click', async () => {
-                    if (busy) return;
-                    busy = true;
-                    row.disabled = true;
-                    try {
-                        if (isPokemon && direction === 'withdraw' && entry.listed) {
-                            throw new Error('Pokémon anunciado não pode ser enviado à equipe.');
-                        }
-                        if (isPokemon && direction === 'withdraw' && pokes.filter(poke => poke.team && !String(poke.id).startsWith('team-')).length >= 6) {
-                            throw new Error('A equipe já está cheia.');
-                        }
-                        if (isPokemon && direction === 'in' && (entry.starter || entry.isDitto || Number(entry.speciesId) === 132 || entry.listed)) {
-                            throw new Error('Pokémon inicial, Ditto ou anunciado não pode ser enviado à Breeding Box.');
-                        }
-                        const destination = direction === 'store' ? 'o Depot' : direction === 'withdraw' ? (isPokemon ? 'a equipe' : 'a mochila') : direction === 'in' ? 'a Breeding Box' : 'o Box';
-                        if (!await unlockForMove(entry, isPokemon ? 'pokemon' : 'item', destination)) return;
-                        if (isPokemon) {
-                            if (direction === 'in' || direction === 'out') {
-                                const result = await requestDepotEvent('breedbox-moved', { type: 'breedbox-move', dir: direction, pokeIds: [entry.id] });
-                                if (Number(result.moved) !== 1) throw new Error('O Pokémon não foi movido para a lista de breeding.');
-                                await refreshPokemon();
-                            } else {
-                                const result = await requestDepotEvent('pokes', { type: direction === 'store' ? 'poke-store' : 'poke-withdraw', pokeId: entry.id });
-                                if (!Array.isArray(result.list)) throw new Error('O servidor não confirmou a lista de Pokémon.');
-                                pokes = result.list;
-                                const updated = pokes.find(poke => String(poke.id) === String(entry.id));
-                                if (!updated || Boolean(updated.team) !== (direction === 'withdraw')) {
-                                    throw new Error('O Pokémon não foi transferido. A lista foi atualizada.');
-                                }
-                            }
-                        } else {
-                            depotData = await gameApiRequest('/api/game/depot/move', {
-                                method: 'POST',
-                                body: JSON.stringify({ itemId: entry.id, dir: direction })
-                            });
-                            await refreshInventory();
-                        }
-                        render();
-                    } catch (error) {
-                        showWindowMessage(backdrop.querySelector('.sell-confirm-modal'), error.message || 'Não foi possível mover.', true);
-                        render();
-                    } finally {
-                        busy = false;
-                        row.disabled = false;
-                    }
-                });
-                column.appendChild(row);
-            });
-            return column;
+            return head;
         };
 
-        const render = () => {
-            const previousContentScroll = content.scrollTop;
-            const previousColumnScrolls = Array.from(content.querySelectorAll('section')).map(section => section.scrollTop);
-            content.innerHTML = '';
-            content.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap;';
+        const renderFilters = () => {
+            filtersEl.innerHTML = '';
             if (activeTab === 'items') {
-                content.appendChild(makeDepotItemFilters(depotItemFilters, 'Buscar item no Depot e na mochila'));
-                const bag = filterDepotItems(depotData?.inventory || [], depotItemFilters);
-                const stored = filterDepotItems(depotData?.depot || [], depotItemFilters);
-                content.append(
-                    makeColumn('Mochila', bag, 'store', depotItemFilters.name ? 'Nenhum item corresponde à pesquisa.' : 'A mochila está vazia.'),
-                    makeColumn(`Depot · ${depotData?.depot?.length || 0}/${depotData?.maxSlots || 0}`, stored, 'withdraw', depotItemFilters.name ? 'Nenhum item corresponde à pesquisa.' : 'O Depot está vazio.')
+                filtersEl.appendChild(makeItemFilterBar(filterStates.items, 'Buscar item no Depósito e na mochila', [...(depotData?.inventory || []), ...(depotData?.depot || [])]));
+            } else if (activeTab === 'family-items') {
+                filtersEl.append(makeFamilyHeader(), makeItemFilterBar(filterStates['family-items'], 'Buscar item na mochila e na Família', [...familyBagItems(), ...familyStoredItems()]));
+            } else if (activeTab === 'family-pokemon') {
+                filtersEl.append(makeFamilyHeader(), makePokeFilterBar(filterStates['family-pokemon']));
+            } else {
+                filtersEl.appendChild(makePokeFilterBar(filterStates[activeTab]));
+            }
+        };
+        const renderColumns = () => {
+            const scrolls = Array.from(columnsEl.querySelectorAll('.qdpt-list'), list => list.scrollTop);
+            columnsEl.innerHTML = '';
+            if (activeTab === 'items') {
+                const filters = filterStates.items;
+                const bag = filterItems(depotData?.inventory || [], filters);
+                const stored = filterItems(depotData?.depot || [], filters);
+                columnsEl.append(
+                    makeColumn('🎒 Mochila', bag, filters.name ? 'Nenhum item corresponde à busca.' : 'A mochila está vazia.', item => makeItemRow(item, '→ Depósito', entry => moveDepotItem(entry, 'store'))),
+                    makeColumn('🏦 Depósito', stored, filters.name ? 'Nenhum item corresponde à busca.' : 'O Depósito está vazio.', item => makeItemRow(item, '← Mochila', entry => moveDepotItem(entry, 'withdraw')))
                 );
             } else if (activeTab === 'pokemon') {
-                content.appendChild(makeDepotPokemonFilters(depotPokeFilters));
-                const team = filterDepotPokemon(pokes.filter(poke => poke.team && !String(poke.id).startsWith('team-')), depotPokeFilters);
-                const box = filterDepotPokemon(pokes.filter(poke => !poke.team && !poke.breedingBox), depotPokeFilters);
-                content.append(
-                    makeColumn('Equipe', team, 'store', 'Nenhum Pokémon na equipe.', true),
-                    makeColumn('Box', box, 'withdraw', 'Nenhum Pokémon no Box.', true)
+                const filters = filterStates.pokemon;
+                const team = filterPokes(pokes.filter(isTeamPoke), filters);
+                const box = filterPokes(pokes.filter(poke => !poke.team && !poke.breedingBox), filters);
+                columnsEl.append(
+                    makeColumn('⚔ Equipe', team, 'Nenhum Pokémon na equipe.', poke => makePokeRow(poke, '→ Box', entry => movePokemon(entry, 'store'))),
+                    makeColumn('🏦 Box', box, 'Nenhum Pokémon no Box.', poke => makePokeRow(poke, '← Equipe', entry => movePokemon(entry, 'withdraw')))
                 );
             } else if (activeTab === 'breed') {
-                content.appendChild(makeDepotPokemonFilters(depotPokeFilters));
-                const box = filterDepotPokemon(pokes.filter(poke => !poke.team && !poke.breedingBox && !String(poke.id).startsWith('team-')), depotPokeFilters);
-                const breeding = filterDepotPokemon(pokes.filter(poke => poke.breedingBox), depotPokeFilters);
-                content.append(
-                    makeColumn('Box', box, 'in', 'Nenhum Pokémon disponível no Box.', true),
-                    makeColumn('Breeding Box', breeding, 'out', 'Nenhum Pokémon na Breeding Box.', true)
+                const filters = filterStates.breed;
+                const box = filterPokes(pokes.filter(poke => !poke.team && !poke.breedingBox && !String(poke.id).startsWith('team-')), filters);
+                const breeding = filterPokes(pokes.filter(poke => poke.breedingBox), filters);
+                visibleBreed = { box, breeding };
+                columnsEl.append(
+                    makeColumn('🏦 Box', box, 'Nenhum Pokémon disponível no Box.', poke => makePokeRow(poke, '→ Breeding', entry => moveBreedOne(entry, 'in'))),
+                    makeColumn('🥚 Breeding Box', breeding, 'Nenhum Pokémon na Breeding Box.', poke => makePokeRow(poke, '← Box', entry => moveBreedOne(entry, 'out')))
                 );
             } else if (activeTab === 'family-items') {
-                renderFamilyHeader();
-                content.appendChild(makeDepotItemFilters(familyItemFilters, 'Buscar item na mochila e na Família'));
-                const itemReferences = [...(depotData?.inventory || []), ...(depotData?.depot || [])];
-                const inventoryById = new Map(itemReferences.map(item => [String(item.itemId ?? item.id), item]));
-                const enrichFamilyItem = item => {
-                    const itemId = item.itemId ?? item.id;
-                    const reference = inventoryById.get(String(itemId)) || globalItemApiData.get(String(itemId));
-                    return {
-                        ...item,
-                        itemId,
-                        id: item.id ?? itemId,
-                        name: item.name || reference?.name || `Item #${itemId}`,
-                        icon: item.icon || reference?.icon || ''
-                    };
-                };
-                const bag = inventory.filter(item => Number(item.quantity) > 0).map(item => ({
-                    ...item,
-                    id: item.itemId,
-                    name: inventoryById.get(String(item.itemId))?.name || globalItemApiData.get(String(item.itemId))?.name || `Item #${item.itemId}`,
-                    icon: inventoryById.get(String(item.itemId))?.icon || globalItemApiData.get(String(item.itemId))?.icon || ''
-                }));
-                const filteredBag = filterDepotItems(bag, familyItemFilters);
-                const stored = filterDepotItems((familyData?.depot?.items || []).map(enrichFamilyItem), familyItemFilters);
-                content.append(
-                    makeFamilyColumn('Sua mochila', filteredBag, 'deposit', 'item'),
-                    makeFamilyColumn('Depósito da família', stored, 'withdraw', 'item')
+                const filters = filterStates['family-items'];
+                columnsEl.append(
+                    makeColumn('Sua mochila', filterItems(familyBagItems(), filters), 'Nenhum item na mochila.', item => makeItemRow(item, 'Depositar →', entry => familyMoveItem(entry, 'deposit'))),
+                    makeColumn('Depósito da família', filterItems(familyStoredItems(), filters), 'Nenhum item no depósito da família.', item => makeItemRow(item, '← Retirar', entry => familyMoveItem(entry, 'withdraw')))
                 );
             } else if (activeTab === 'family-pokemon') {
-                renderFamilyHeader();
-                content.appendChild(makeDepotPokemonFilters(familyPokeFilters));
-                const owned = filterDepotPokemon(pokes.filter(poke => !poke.leader && !poke.breedingBox && !String(poke.id).startsWith('team-')), familyPokeFilters);
-                const stored = filterDepotPokemon(familyData?.depot?.pokes || [], familyPokeFilters);
-                content.append(
-                    makeFamilyColumn('Seus Pokémon · equipe e Box', owned, 'deposit', 'pokemon'),
-                    makeFamilyColumn('Depósito da família', stored, 'withdraw', 'pokemon')
+                const filters = filterStates['family-pokemon'];
+                const owned = filterPokes(pokes.filter(poke => !poke.leader && !poke.breedingBox && !String(poke.id).startsWith('team-')), filters);
+                const stored = filterPokes(familyData?.depot?.pokes || [], filters);
+                columnsEl.append(
+                    makeColumn('Seus Pokémon · equipe e Box', owned, 'Nenhum Pokémon disponível.', poke => makePokeRow(poke, 'Depositar →', entry => familyMovePoke(entry, 'deposit'), poke.team ? ' · Equipe' : ' · Box')),
+                    makeColumn('Depósito da família', stored, 'Nenhum Pokémon no depósito da família.', poke => makePokeRow(poke, '← Retirar', entry => familyMovePoke(entry, 'withdraw')))
                 );
             }
-            requestAnimationFrame(() => {
-                content.scrollTop = previousContentScroll;
-                content.querySelectorAll('section').forEach((section, index) => {
-                    section.scrollTop = previousColumnScrolls[index] || 0;
-                });
+            columnsEl.querySelectorAll('.qdpt-list').forEach((list, index) => {
+                list.scrollTop = scrolls[index] || 0;
             });
         };
-
-        const bindTab = tab => {
-            tab.addEventListener('click', () => {
-                activeTab = tab.dataset.tab;
-                backdrop.querySelectorAll('.depot-tab').forEach(button => button.classList.toggle('active', button === tab));
-                render();
-            });
+        const makeFootButton = (label, onClick, { gold = false, disabled = false } = {}) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `qdpt-btn${gold ? ' gold' : ''}`;
+            button.textContent = label;
+            button.disabled = disabled || busy;
+            button.addEventListener('click', () => runAction(onClick));
+            return button;
+        };
+        const makeFootHint = text => {
+            const hint = document.createElement('span');
+            hint.className = 'qdpt-hint';
+            hint.textContent = text;
+            return hint;
+        };
+        const renderFoot = () => {
+            footEl.innerHTML = '';
+            if (activeTab === 'items') {
+                footEl.append(
+                    makeFootHint(`📦 ${depotData?.depot?.length || 0}/${depotData?.maxSlots || 0} slots no Depósito`),
+                    makeFootButton('Guardar tudo', storeAllItems, { gold: true, disabled: !(depotData?.inventory || []).length })
+                );
+            } else if (activeTab === 'pokemon') {
+                footEl.append(makeFootHint(`⚔ ${pokes.filter(isTeamPoke).length}/6 na equipe · clique numa linha para mover`));
+            } else if (activeTab === 'breed') {
+                footEl.append(
+                    makeFootHint('Clique numa linha ou use os botões para mover em lote'),
+                    makeFootButton(`← Devolver filtrados (${visibleBreed.breeding.length})`, () => moveBreedBulk('out'), { disabled: !visibleBreed.breeding.length }),
+                    makeFootButton(`Separar filtrados (${visibleBreed.box.length}) →`, () => moveBreedBulk('in'), { gold: true, disabled: !visibleBreed.box.length })
+                );
+            } else {
+                footEl.append(makeFootHint('Clique numa linha para transferir · 🔒 protege contra transferências'));
+            }
+        };
+        const render = () => {
+            renderFilters();
+            renderColumns();
+            renderFoot();
         };
 
+        const setActiveTab = tab => {
+            activeTab = tab;
+            backdrop.querySelectorAll('.qdpt-tab[data-tab]').forEach(button => button.classList.toggle('on', button.dataset.tab === tab));
+            render();
+        };
         const configureFamilyTabs = () => {
             familyTabs.innerHTML = '';
             if (familyData?.family) {
                 familyTabs.innerHTML = `
-                    <button class="mk-bulk-btn depot-tab" data-tab="family-items" type="button">Família: Itens</button>
-                    <button class="mk-bulk-btn depot-tab" data-tab="family-pokemon" type="button">Família: Pokémon</button>`;
-                familyTabs.querySelectorAll('.depot-tab').forEach(tab => {
-                    tab.classList.toggle('active', tab.dataset.tab === activeTab);
-                    bindTab(tab);
+                    <button class="qdpt-tab" data-tab="family-items" type="button">Família: Itens</button>
+                    <button class="qdpt-tab" data-tab="family-pokemon" type="button">Família: Pokémon</button>`;
+                familyTabs.querySelectorAll('.qdpt-tab').forEach(tab => {
+                    tab.classList.toggle('on', tab.dataset.tab === activeTab);
+                    tab.addEventListener('click', () => setActiveTab(tab.dataset.tab));
                 });
                 return;
             }
+            if (activeTab.startsWith('family-')) setActiveTab('items');
             const info = document.createElement('button');
             info.type = 'button';
-            info.className = 'mk-bulk-btn';
+            info.className = 'qdpt-tab';
             const familyConfirmed = familyData?.type === 'family';
             info.textContent = familyConfirmed ? 'Sem família' : 'Família indisponível';
             info.title = familyConfirmed
@@ -5484,19 +5704,22 @@ html.script-dock-wrap .ah-panel {
                     return;
                 }
                 await showScriptNotice(
-                    'A conexão do jogo não respondeu à consulta familiar. Feche e abra o Depot para tentar novamente.',
+                    'A conexão do jogo não respondeu à consulta familiar. Feche e abra o Depósito para tentar novamente.',
                     { title: 'Família indisponível', isError: true }
                 );
             });
             familyTabs.appendChild(info);
         };
 
-        backdrop.querySelectorAll('.depot-tab').forEach(bindTab);
+        backdrop.querySelectorAll('.qdpt-tab[data-tab]').forEach(tab => {
+            tab.addEventListener('click', () => setActiveTab(tab.dataset.tab));
+        });
 
         const refreshAll = async () => {
             if (busy) return;
             busy = true;
-            status.textContent = 'Atualizando Depot...';
+            status.textContent = 'Atualizando Depósito...';
+            status.style.color = '';
             status.style.display = '';
             try {
                 [depotData] = await Promise.all([gameApiRequest('/api/game/depot'), loadNativeLocks(true)]);
@@ -5509,13 +5732,14 @@ html.script-dock-wrap .ah-panel {
             } catch (error) {
                 status.textContent = `Não foi possível atualizar: ${error.message}`;
                 status.style.color = '#f56565';
+                status.style.display = '';
                 configureFamilyTabs();
             } finally {
                 busy = false;
                 render();
             }
         };
-        backdrop.querySelector('.portable-depot-refresh').addEventListener('click', refreshAll);
+        backdrop.querySelector('.qdpt-refresh').addEventListener('click', refreshAll);
         const onGameEvent = message => {
             if (!backdrop.isConnected) {
                 gameEventListeners.delete(onGameEvent);
@@ -5528,7 +5752,7 @@ html.script-dock-wrap .ah-panel {
                 configureFamilyTabs();
             } else if (message.type === 'inventory' && Array.isArray(message.items)) {
                 inventory = message.items;
-                status.textContent = 'Inventário alterado. Clique em Atualizar para sincronizar o Depot.';
+                status.textContent = 'Inventário alterado. Clique em Atualizar para sincronizar o Depósito.';
                 status.style.color = '#e2c078';
                 status.style.display = '';
             } else return;
@@ -5537,7 +5761,6 @@ html.script-dock-wrap .ah-panel {
         gameEventListeners.add(onGameEvent);
         await refreshAll();
     }
-
 
 // ============ NOVA LOJA UNIFICADA ============
 

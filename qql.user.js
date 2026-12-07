@@ -638,6 +638,7 @@ async function toggleNativePokemonLock(pokemonId, locked) {
     const STORAGE_SELL_CONFIRM = 'script_sell_confirm_items_v1';
     const STORAGE_SELL_LOCKS = 'script_sell_locks_v1';
     const STORAGE_NATIVE_ITEM_LOCKS = 'script_native_item_locks_v1';
+    const STORAGE_SHOP_FAVS = 'script_shop_favorite_items_v1';
     const STORAGE_DEX_FAST_TRAVEL = 'script_dex_fast_travel_v1';
     const STORAGE_GUARD_LEGENDARY = 'script_guard_legendary_v1';
     const STORAGE_HA_COMPACT = 'script_ha_compact_v1';
@@ -2537,17 +2538,17 @@ function isNativeLocked(entry) {
 
 .piw-shop-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+    gap: 8px;
 }
 
 /* Cards de compra */
 .piw-shop-card {
     display: grid;
-    grid-template-columns: 52px 1fr;
+    grid-template-columns: 40px 1fr;
     grid-template-rows: auto auto;
-    gap: 10px 12px;
-    padding: 12px;
+    gap: 6px 10px;
+    padding: 9px;
     background: rgba(255,255,255,.025);
     border: 1px solid rgba(255,255,255,.06);
     border-radius: 10px;
@@ -2559,42 +2560,47 @@ function isNativeLocked(entry) {
 }
 .piw-card-icon {
     grid-row: 1 / 3;
-    width: 52px; height: 52px;
+    width: 40px; height: 40px;
     display: grid; place-items: center;
     background: rgba(0,0,0,.25);
-    border-radius: 9px;
+    border-radius: 8px;
 }
-.piw-card-icon img { width: 42px; height: 42px; object-fit: contain; image-rendering: pixelated; }
-.piw-card-info h3 { margin: 0 0 4px; font-size: 14px; color: #f0ead8; font-weight: 700; }
-.piw-card-meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: 11px; color: #8fa0b0; }
+.piw-card-icon img { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; }
+.piw-card-info h3 {
+    margin: 0 0 2px;
+    font-size: 13px; color: #f0ead8; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.piw-card-meta { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; color: #8fa0b0; }
 .piw-card-owned { color: #63b3ed; }
 .piw-shop-card .piw-card-owned {
-    font-size: 15px;
+    font-size: 12px;
     font-weight: 700;
     color: #63b3ed;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
 }
 .piw-shop-card .piw-card-meta {
-    font-size: 13px;
+    font-size: 12px;
 }
 .piw-card-rate { color: #f6c453; }
-.piw-card-price { margin-top: 5px; font-size: 13px; font-weight: 800; color: #f0cd7d; }
+.piw-card-price { margin-top: 2px; font-size: 12px; font-weight: 800; color: #f0cd7d; }
 .piw-card-actions {
     grid-column: 1 / -1;
-    display: flex; gap: 5px; flex-wrap: wrap;
-    padding-top: 8px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    padding-top: 6px;
     border-top: 1px solid rgba(255,255,255,.05);
 }
 .piw-buy-btn {
-    flex: 1; min-width: 52px;
-    padding: 7px 6px;
+    min-width: 0;
+    padding: 4px 2px;
     background: rgba(200,170,110,.08);
     color: #e8e2d0;
     border: 1px solid rgba(200,170,110,.22);
-    border-radius: 6px;
-    font-size: 11px; font-weight: 700;
+    border-radius: 5px;
+    font-size: 10px; font-weight: 700;
+    white-space: nowrap;
     cursor: pointer; transition: all .12s;
 }
 .piw-buy-btn:hover:not(:disabled) {
@@ -2774,13 +2780,13 @@ function isNativeLocked(entry) {
 }
 .piw-sell-items-list {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 10px;
     padding: 4px 0;
 }
-@media (max-width: 1100px) { .piw-sell-items-list { grid-template-columns: repeat(4, minmax(0,1fr)); } }
-@media (max-width: 860px)  { .piw-sell-items-list { grid-template-columns: repeat(3, minmax(0,1fr)); } }
-@media (max-width: 620px)  { .piw-sell-items-list { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 1100px) { .piw-sell-items-list { grid-template-columns: repeat(5, minmax(0,1fr)); } }
+@media (max-width: 860px)  { .piw-sell-items-list { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+@media (max-width: 620px)  { .piw-sell-items-list { grid-template-columns: repeat(3, minmax(0,1fr)); } }
 
 .piw-sell-row--item {
     position: relative;
@@ -2804,13 +2810,13 @@ function isNativeLocked(entry) {
 .piw-sell-row--item[hidden] { display: none !important; }
 
 .piw-sell-row--item .piw-sell-icon {
-    width: 72px; height: 72px;
+    width: 56px; height: 56px;
     display: grid; place-items: center;
     background: rgba(0,0,0,.28);
     border-radius: 10px;
 }
 .piw-sell-row--item .piw-sell-icon img {
-    width: 60px; height: 60px;
+    width: 44px; height: 44px;
     object-fit: contain;
 }
 
@@ -2857,22 +2863,32 @@ function isNativeLocked(entry) {
 }
 .piw-sell-row--item .piw-sell-qty:disabled { opacity: .4; }
 
+.piw-sell-row--item .piw-sell-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    width: 100%;
+}
+.piw-sell-row--item .piw-sell-top-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
 .piw-sell-row--item .piw-sell-check {
-    position: absolute;
-    top: 8px; left: 8px;
-    width: 16px; height: 16px;
+    width: 15px; height: 15px;
+    margin: 0;
     accent-color: #c8a24e;
     cursor: pointer;
 }
 .piw-sell-row--item .piw-sell-lock {
-    position: absolute;
-    top: 6px; right: 6px;
-    width: 26px; height: 26px;
+    width: 22px; height: 22px;
     display: grid; place-items: center;
     background: rgba(255,255,255,.05);
     border: 1px solid rgba(255,255,255,.10);
     border-radius: 6px;
-    font-size: 13px;
+    font-size: 11px;
+    line-height: 1;
     cursor: pointer;
     padding: 0;
 }
@@ -2883,6 +2899,27 @@ function isNativeLocked(entry) {
 .piw-sell-row--item .piw-sell-lock.is-locked {
     background: rgba(245,101,101,.14);
     border-color: rgba(245,101,101,.4);
+}
+.piw-sell-row--item .piw-sell-fav {
+    width: 22px; height: 22px;
+    display: grid; place-items: center;
+    background: rgba(255,255,255,.05);
+    border: 1px solid rgba(255,255,255,.10);
+    border-radius: 6px;
+    color: #8fa0b0;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+}
+.piw-sell-row--item .piw-sell-fav:hover {
+    background: rgba(200,170,110,.15);
+    border-color: rgba(200,170,110,.4);
+}
+.piw-sell-row--item .piw-sell-fav.is-fav {
+    color: #f0cd7d;
+    background: rgba(240,205,125,.14);
+    border-color: rgba(240,205,125,.45);
 }
 /* Footer da loja */
 .piw-shop-footer {
@@ -3132,6 +3169,20 @@ html.script-dock-wrap .ah-panel {
         localStorage.setItem(STORAGE_SELL_LOCKS, JSON.stringify(locks));
     }
     function getNativeItemLocks() { return readStoredJSON(STORAGE_NATIVE_ITEM_LOCKS, []); }
+    function getShopFavorites() { return readStoredJSON(STORAGE_SHOP_FAVS, []); }
+    function isShopFavorite(entry) {
+        const name = String(entry?.name || '').trim().toLowerCase();
+        return Boolean(name) && getShopFavorites().includes(name);
+    }
+    function toggleShopFavorite(entry) {
+        const name = String(entry?.name || '').trim().toLowerCase();
+        if (!name) return false;
+        let favs = getShopFavorites();
+        const nowFavorite = !favs.includes(name);
+        favs = nowFavorite ? [...favs, name] : favs.filter(fav => fav !== name);
+        localStorage.setItem(STORAGE_SHOP_FAVS, JSON.stringify(favs));
+        return nowFavorite;
+    }
     function setNativeItemLock(itemName, locked) {
         const normalized = String(itemName || '').trim();
         let locks = getNativeItemLocks().filter(name => name !== normalized);
@@ -6072,7 +6123,10 @@ async function renderSellItems() {
     const filtered = sellableItemsCache
         .filter(item => !query || item.name.toLowerCase().includes(query))
         .sort((a, b) => {
-            // 1) locked por último  2) nome alfabético
+            // 1) favoritos primeiro (mesmo bloqueados)  2) locked por último  3) nome alfabético
+            const fa = isShopFavorite(a) ? 0 : 1;
+            const fb = isShopFavorite(b) ? 0 : 1;
+            if (fa !== fb) return fa - fb;
             const la = isItemRowLocked(a) ? 1 : 0;
             const lb = isItemRowLocked(b) ? 1 : 0;
             if (la !== lb) return la - lb;
@@ -6088,11 +6142,18 @@ async function renderSellItems() {
     filtered.forEach(item => {
         const protectionReason = getItemProtectionReason(item);
         const isProtected = Boolean(protectionReason);
+        const isFav = isShopFavorite(item);
         const row = document.createElement('label');
         row.className = `piw-sell-row piw-sell-row--item${isProtected ? ' is-locked' : ''}`;
         row.dataset.locked = isProtected ? '1' : '0';
         row.innerHTML = `
-            <input type="checkbox" class="piw-sell-check" data-item-id="${escapeHTML(item.itemId)}" data-item-name="${escapeHTML(item.name)}" data-unit-price="${item.npcPrice}" ${isProtected ? 'disabled' : ''}>
+            <div class="piw-sell-top">
+                <input type="checkbox" class="piw-sell-check" data-item-id="${escapeHTML(item.itemId)}" data-item-name="${escapeHTML(item.name)}" data-unit-price="${item.npcPrice}" ${isProtected ? 'disabled' : ''}>
+                <div class="piw-sell-top-actions">
+                    <button type="button" class="piw-sell-fav ${isFav ? 'is-fav' : ''}" title="${isFav ? 'Remover dos favoritos' : 'Favoritar (fica no topo)'}" aria-pressed="${isFav}">${isFav ? '★' : '☆'}</button>
+                    <button type="button" class="piw-sell-lock ${isProtected ? 'is-locked' : ''}" title="${protectionReason || 'Trancar'}" ${isProtected ? 'data-locked="1"' : ''}>${isProtected ? '🔒' : '🔓'}</button>
+                </div>
+            </div>
             <div class="piw-sell-icon">
                 <img src="${escapeHTML(normalizeGameItemIcon(item.icon))}" alt="" loading="lazy">
             </div>
@@ -6104,9 +6165,22 @@ async function renderSellItems() {
                 </div>
             </div>
             <input type="number" class="piw-sell-qty" min="1" max="${item.qty}" value="${item.qty}" ${isProtected ? 'disabled' : ''}>
-            <button type="button" class="piw-sell-lock ${isProtected ? 'is-locked' : ''}" title="${protectionReason || 'Trancar'}" ${isProtected ? 'data-locked="1"' : ''}>${isProtected ? '🔒' : '🔓'}</button>
         `;
+        row.dataset.fav = isFav ? '1' : '0';
+        row.dataset.name = item.name;
         row.querySelector('img')?.addEventListener('error', e => e.currentTarget.remove(), { once: true });
+
+        row.querySelector('.piw-sell-fav').addEventListener('click', e => {
+            e.preventDefault(); e.stopPropagation();
+            const nowFavorite = toggleShopFavorite(item);
+            row.dataset.fav = nowFavorite ? '1' : '0';
+            const favBtn = row.querySelector('.piw-sell-fav');
+            favBtn.classList.toggle('is-fav', nowFavorite);
+            favBtn.textContent = nowFavorite ? '★' : '☆';
+            favBtn.title = nowFavorite ? 'Remover dos favoritos' : 'Favoritar (fica no topo)';
+            favBtn.setAttribute('aria-pressed', String(nowFavorite));
+            sortSellItemRows();
+        });
 
         row.querySelector('.piw-sell-lock').addEventListener('click', async e => {
             e.preventDefault(); e.stopPropagation();
@@ -6124,9 +6198,7 @@ async function renderSellItems() {
                 const lockBtn = row.querySelector('.piw-sell-lock');
                 lockBtn.textContent = nowLocked ? '🔒' : '🔓';
                 lockBtn.classList.toggle('is-locked', nowLocked);
-                // reordena: locked vai para o fim
-                const parent = sellItemsList;
-                parent.appendChild(row);
+                sortSellItemRows();
                 updateSellItemsSummary();
             } catch (err) {
                 showWindowMessage($('.piw-shop-window'), err.message, true);
@@ -6141,6 +6213,20 @@ async function renderSellItems() {
 
 function isItemRowLocked(item) {
     return Boolean(getItemProtectionReason(item));
+}
+
+function sortSellItemRows() {
+    const rows = Array.from(sellItemsList.querySelectorAll('.piw-sell-row--item'));
+    rows.sort((a, b) => {
+        const fa = a.dataset.fav === '1' ? 0 : 1;
+        const fb = b.dataset.fav === '1' ? 0 : 1;
+        if (fa !== fb) return fa - fb;
+        const la = a.dataset.locked === '1' ? 1 : 0;
+        const lb = b.dataset.locked === '1' ? 1 : 0;
+        if (la !== lb) return la - lb;
+        return a.dataset.name.localeCompare(b.dataset.name, locale);
+    });
+    rows.forEach(row => sellItemsList.appendChild(row));
 }
 
     function updateSellItemsSummary() {

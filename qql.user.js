@@ -8292,6 +8292,7 @@ markAllBtn.addEventListener('click', () => {
     const DUNGEON_READY_SELECTOR = '.dgw-team .dgw-mem.is-me button.dgw-ready';
     let dungeonLastReadyClickAt = 0;
     let dungeonAcceptClickedAt = 0;
+    let dungeonResultClickedAt = 0;
 
     function findDungeonContext(button, pattern, labels = null) {
         let node = button.parentElement;
@@ -8320,6 +8321,12 @@ markAllBtn.addEventListener('click', () => {
             }
         }
 
+        const resultOk = [...document.querySelectorAll('.dgw-result .dgw-team-btns button')].find(b => b.textContent.trim().toLowerCase() === 'ok');
+        if (resultOk && !resultOk.disabled && now - dungeonResultClickedAt >= 2000) {
+            dungeonResultClickedAt = now;
+            resultOk.click();
+        }
+
         document.querySelectorAll('button').forEach(button => {
             if (button.disabled || !DUNGEON_ACCEPT_LABELS.has(button.textContent.trim().toLowerCase())) return;
             if (now - dungeonAcceptClickedAt < 5000) return;
@@ -8336,7 +8343,7 @@ markAllBtn.addEventListener('click', () => {
 
         const row = document.createElement('label');
         row.className = 'script-dungeon-autoaccept';
-        row.title = 'Clica em Pronto e aceita convites de dungeon automaticamente';
+        row.title = 'Clica em Pronto, aceita convites de dungeon e confirma o resultado (Ok) automaticamente';
         row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:6px 0;font-size:12px;cursor:pointer;';
         row.innerHTML = `<input type="checkbox"${preferenceEnabled(STORAGE_DUNGEON_AUTO_READY) ? ' checked' : ''}><span>Auto-aceitar dungeon</span>`;
         row.querySelector('input').addEventListener('change', event => {

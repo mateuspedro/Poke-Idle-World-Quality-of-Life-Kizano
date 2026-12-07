@@ -8286,14 +8286,12 @@ markAllBtn.addEventListener('click', () => {
         });
     }
 
-    const DUNGEON_READY_LABELS = new Set(['pronto', 'ready', 'listo']);
-    const DUNGEON_CREATE_LABELS = new Set(['criar equipe', 'create party', 'crear equipo']);
     const DUNGEON_ACCEPT_LABELS = new Set(['aceitar', 'accept', 'aceptar']);
     const DUNGEON_INVITE_RE = /chamou pra|invited you to|invitó a/i;
-    const DUNGEON_PANEL_RE = /dupla|trio|duo|equipe|party|team|equipo|papel|role|rol\b|aguardando|waiting|esperando|pronto|ready|listo/i;
-    const DUNGEON_TEAM_RE = /aguardando|waiting|esperando|expulsar|kick|papel|role|rol\b/i;
     const DUNGEON_GEM_RE = /faltam gemas|missing gems|faltan gemas/i;
-    const dungeonRecentClicks = new WeakMap();
+    const DUNGEON_READY_SELECTOR = '.dgw-team .dgw-mem.is-me button.dgw-ready';
+    let dungeonLastReadyClickAt = 0;
+    let dungeonAcceptClickedAt = 0;
 
     function findDungeonContext(button, pattern, labels = null) {
         let node = button.parentElement;
@@ -8308,52 +8306,54 @@ markAllBtn.addEventListener('click', () => {
         return null;
     }
 
+    // O botão "Pronto" é um toggle: o estado fica em aria-pressed. Só clica quando está desmarcado, com papel escolhido e com intervalo mínimo entre cliques, para não desmarcar a equipe sem querer.
     function autoDungeonReady() {
         if (!preferenceEnabled(STORAGE_DUNGEON_AUTO_READY)) return;
         const now = Date.now();
-        document.querySelectorAll('button').forEach(button => {
-            if (button.disabled) return;
-            const label = button.textContent.trim().toLowerCase();
-            const isReady = DUNGEON_READY_LABELS.has(label);
-            const isAccept = DUNGEON_ACCEPT_LABELS.has(label);
-            if (!isReady && !isAccept) return;
-            if (now - (dungeonRecentClicks.get(button) || 0) < 3000) return;
-
-            // Botões são identificados pelo texto e pelo contexto (equipe ou convite de dungeon), já que o HTML do jogo não tem classes estáveis para isso.
-            let shouldClick = false;
-            if (isReady) {
-                const team = findDungeonContext(button, DUNGEON_TEAM_RE);
-                shouldClick = !!team && !DUNGEON_GEM_RE.test(team.textContent);
-            } else {
-                const invite = findDungeonContext(button, DUNGEON_INVITE_RE, DUNGEON_ACCEPT_LABELS);
-                shouldClick = !!invite && /dungeon/i.test(invite.textContent);
+        const readyButton = document.querySelector(DUNGEON_READY_SELECTOR);
+        if (readyButton && !readyButton.disabled && readyButton.getAttribute('aria-pressed') === 'false' && now - dungeonLastReadyClickAt >= 3000) {
+            const team = readyButton.closest('.dgw-team');
+            const role = readyButton.closest('.dgw-mem').querySelector('select');
+            if (role && role.value && !DUNGEON_GEM_RE.test(team.textContent)) {
+                dungeonLastReadyClickAt = now;
+                readyButton.click();
             }
-            if (!shouldClick) return;
+        }
 
-            dungeonRecentClicks.set(button, now);
+        document.querySelectorAll('button').forEach(button => {
+            if (button.disabled || !DUNGEON_ACCEPT_LABELS.has(button.textContent.trim().toLowerCase())) return;
+            if (now - dungeonAcceptClickedAt < 5000) return;
+            const invite = findDungeonContext(button, DUNGEON_INVITE_RE, DUNGEON_ACCEPT_LABELS);
+            if (!invite || !/dungeon/i.test(invite.textContent)) return;
+            dungeonAcceptClickedAt = now;
             button.click();
         });
     }
 
     function injectDungeonAutoAcceptSwitch() {
-        document.querySelectorAll('button').forEach(button => {
-            const label = button.textContent.trim().toLowerCase();
-            if (!DUNGEON_READY_LABELS.has(label) && !DUNGEON_CREATE_LABELS.has(label)) return;
-            const panel = findDungeonContext(button, DUNGEON_PANEL_RE);
-            if (!panel || DUNGEON_GEM_RE.test(panel.textContent) || panel.querySelector('.script-dungeon-autoaccept')) return;
+        const team = document.querySelector('.dgw-team');
+        if (!team || !team.querySelector('.dgw-mem.is-me') || team.querySelector('.script-dungeon-autoaccept')) return;
 
-            const row = document.createElement('label');
-            row.className = 'script-dungeon-autoaccept';
-            row.title = 'Clica em Pronto e aceita convites de dungeon automaticamente';
-            row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:6px 0;font-size:12px;cursor:pointer;';
-            row.innerHTML = `<input type="checkbox"${preferenceEnabled(STORAGE_DUNGEON_AUTO_READY) ? ' checked' : ''}><span>Auto-aceitar dungeon</span>`;
-            row.querySelector('input').addEventListener('change', event => {
-                localStorage.setItem(STORAGE_DUNGEON_AUTO_READY, String(event.target.checked));
-                autoDungeonReady();
-            });
-            panel.prepend(row);
+        const row = document.createElement('label');
+        row.className = 'script-dungeon-autoaccept';
+        row.title = 'Clica em Pronto e aceita convites de dungeon automaticamente';
+        row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:6px 0;font-size:12px;cursor:pointer;';
+        row.innerHTML = `<input type="checkbox"${preferenceEnabled(STORAGE_DUNGEON_AUTO_READY) ? ' checked' : ''}><span>Auto-aceitar dungeon</span>`;
+        row.querySelector('input').addEventListener('change', event => {
+            localStorage.setItem(STORAGE_DUNGEON_AUTO_READY, String(event.target.checked));
+            autoDungeonReady();
         });
+        const members = team.querySelectorAll(':scope > .dgw-mem');
+        const lastMember = members[members.length - 1];
+        if (lastMember) lastMember.after(row);
+        else team.prepend(row);
     }
+
+    // Escolher o papel não muda a DOM, então o observer não dispara; por isso ouvimos a troca do select.
+    document.addEventListener('change', event => {
+        if (event.target.closest && event.target.closest('.dgw-team .dgw-mem.is-me')) setTimeout(autoDungeonReady, 300);
+    }, true);
+
 
     let domCheckTimeout = null;
     const observer = new MutationObserver(() => {

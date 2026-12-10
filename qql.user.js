@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.1.7
+// @version      11.2.2
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -667,6 +667,8 @@ async function toggleNativePokemonLock(pokemonId, locked) {
     const CUSTOM_FONT_FAMILY = 'PIW Uploaded Font';
     const STORAGE_DOCK_WRAP = 'script_dock_wrap_v1';
     const STORAGE_DUNGEON_AUTO_READY = 'script_dungeon_auto_ready_v1';
+    const STORAGE_DUNGEON_AUTO_PLAN = 'script_dungeon_auto_plan_v1';
+    const STORAGE_DUNGEON_AUTO_RUN = 'script_dungeon_auto_run_v1';
     const STORAGE_AUTO_HEAL_CITY = 'script_auto_heal_city_v1';
     const STORAGE_HEAL_ARMED = 'script_auto_heal_armed_v1';
     const STORAGE_NURSE_JOY_PLATE = 'script_nurse_joy_plate_v1';
@@ -1320,6 +1322,21 @@ function isNativeLocked(entry) {
 
     const POKEMON_TYPES_JSON_URL = 'https://poke.idleworld.online/game/creatures.json';
     const ITEMS_JSON_URL = 'https://poke.idleworld.online/game/items.json';
+    let itemsJsonPromise = null;
+    function loadItemsJson() {
+        if (!itemsJsonPromise) {
+            itemsJsonPromise = fetch(ITEMS_JSON_URL)
+                .then(response => {
+                    if (!response.ok) throw new Error(`items.json HTTP ${response.status}`);
+                    return response.json();
+                })
+                .catch(error => {
+                    itemsJsonPromise = null;
+                    throw error;
+                });
+        }
+        return itemsJsonPromise;
+    }
     const MAP_MARKERS_API_URL = '/api/game/map-markers';
     const POKEMON_ITEM_ICONS = {1:36575,2:36585,3:36595,4:36605,5:36615,6:36625,7:36634,8:36643,9:36651,10:36669,11:36660,12:36702,13:36696,14:36687,15:36705,16:36722,17:36713,18:36731,19:36740,20:36755,21:36758,22:36767,23:36776,24:36785,25:36639,26:36647,27:36601,28:36611,29:36586,30:36606,31:36596,32:36576,33:36626,34:36616,35:36644,36:36635,37:36674,38:36683,39:36620,40:36630,41:36580,42:36590,43:36717,44:36726,45:36735,46:36652,47:36661,48:36670,49:36900,50:36688,51:36697,52:36723,53:36714,54:36656,55:36665,56:36706,57:36759,58:36782,59:36741,60:36732,61:36768,62:36786,63:36691,64:36700,65:36709,66:36771,67:36780,68:36789,69:36777,70:36577,71:36587,72:36676,73:36685,74:36744,75:36753,76:36762,77:36597,78:36607,79:36617,80:36627,81:36631,82:36640,83:36636,84:36692,85:36701,86:36799,87:36653,88:36655,89:36641,90:36671,91:36662,92:36680,93:36689,94:36698,95:36707,96:36715,97:36724,98:36592,99:36733,100:36694,101:36703,102:36751,103:36760,104:36769,105:36778,106:36737,107:36648,108:36588,109:36673,110:36682,111:36710,112:36718,113:36598,114:36608,115:36618,116:36781,117:36738,118:36745,119:36754,120:36581,121:36591,122:36628,123:36637,124:36645,125:36622,126:36663,127:36621,128:36672,129:36711,130:36720,131:36681,132:36690,133:36699,134:36708,135:36716,136:36725,137:36734,138:36743,139:36752,140:36761,141:36770,142:36779,143:36788,147:36629,148:36638,149:36646,150:36609};
 
@@ -1527,21 +1544,18 @@ function isNativeLocked(entry) {
 
     async function loadExternalItemData() {
         try {
-            const response = await fetch(ITEMS_JSON_URL);
-            if (response.ok) {
-                const data = await response.json();
-                const itemsList = Array.isArray(data) ? data : (data.items || Object.values(data));
-                itemsList.forEach(item => {
-                    if (!item) return;
-                    const itemName = (item.name || item.title || '').toLowerCase().trim();
-                    const itemId = String(item.id || item.key || '').toLowerCase().trim();
+            const data = await loadItemsJson();
+            const itemsList = Array.isArray(data) ? data : (data.items || Object.values(data));
+            itemsList.forEach(item => {
+                if (!item) return;
+                const itemName = (item.name || item.title || '').toLowerCase().trim();
+                const itemId = String(item.id || item.key || '').toLowerCase().trim();
 
-                    if (itemName) globalItemApiData.set(itemName, item);
-                    if (itemId) globalItemApiData.set(itemId, item);
-                });
-                buildSimpleList();
-                refreshDexEnhancements();
-            }
+                if (itemName) globalItemApiData.set(itemName, item);
+                if (itemId) globalItemApiData.set(itemId, item);
+            });
+            buildSimpleList();
+            refreshDexEnhancements();
         } catch (e) {
             console.warn("⚠️ Falha ao carregar items.json", e);
         }
@@ -5145,7 +5159,7 @@ html.script-dock-wrap .ah-panel {
         }
         if (!inventoryWindow) throw new Error('Inventário não abriu.');
 
-        const payload = await fetch(ITEMS_JSON_URL).then(response => response.json());
+        const payload = await loadItemsJson();
         const items = Array.isArray(payload) ? payload : (payload.items || []);
         const catalogById = new Map(items.map(item => [String(item.id), item]));
 
@@ -5369,6 +5383,10 @@ html.script-dock-wrap .ah-panel {
         let familyData = null;
         let visibleBreed = { box: [], breeding: [] };
         let busy = false;
+        const DEPOT_PAGE_SIZE = 60;
+        let depotRowLimit = DEPOT_PAGE_SIZE;
+        let depotRowLimitKey = '';
+        let renderScheduled = null;
 
         const isTeamPoke = poke => Boolean(poke.team) && !String(poke.id).startsWith('team-');
         const isBreedBlocked = entry => Boolean(entry.starter || entry.isDitto || Number(entry.speciesId) === 132 || entry.listed);
@@ -5418,9 +5436,9 @@ html.script-dock-wrap .ah-panel {
             depotData = await gameApiRequest('/api/game/depot');
         };
         const refreshPokemon = async () => {
-            const response = await requestDepotEvent('pokes', { type: 'pokes-get' });
-            if (!Array.isArray(response.list)) throw new Error('Lista de Pokémon inválida.');
-            pokes = response.list;
+            const pokeResponse = await requestDepotEvent('pokes', { type: 'pokes-get' }, 12000);
+            if (!Array.isArray(pokeResponse.list)) throw new Error('Lista de Pokémon inválida.');
+            pokes = pokeResponse.list;
         };
         const refreshInventory = async () => {
             const response = await requestDepotEvent('inventory', { type: 'inv-get' });
@@ -5674,8 +5692,20 @@ html.script-dock-wrap .ah-panel {
             head.textContent = `${title} · ${entries.length}`;
             const list = document.createElement('div');
             list.className = 'qdpt-list';
-            if (entries.length) entries.forEach(entry => list.appendChild(buildRow(entry)));
-            else list.innerHTML = `<div class="qdpt-empty">${escapeHTML(emptyText)}</div>`;
+            if (entries.length) {
+                entries.slice(0, depotRowLimit).forEach(entry => list.appendChild(buildRow(entry)));
+                if (entries.length > depotRowLimit) {
+                    const more = document.createElement('button');
+                    more.type = 'button';
+                    more.className = 'qdpt-btn qdpt-more';
+                    more.textContent = `Mostrar mais (+${Math.min(DEPOT_PAGE_SIZE, entries.length - depotRowLimit)})`;
+                    more.addEventListener('click', () => {
+                        depotRowLimit += DEPOT_PAGE_SIZE;
+                        renderColumns();
+                    });
+                    list.appendChild(more);
+                }
+            } else list.innerHTML = `<div class="qdpt-empty">${escapeHTML(emptyText)}</div>`;
             column.append(head, list);
             return column;
         };
@@ -5807,6 +5837,11 @@ html.script-dock-wrap .ah-panel {
             }
         };
         const renderColumns = () => {
+            const limitKey = `${activeTab}|${JSON.stringify(filterStates[activeTab] || {}, (key, value) => value instanceof Set ? [...value] : value)}`;
+            if (limitKey !== depotRowLimitKey) {
+                depotRowLimitKey = limitKey;
+                depotRowLimit = DEPOT_PAGE_SIZE;
+            }
             const scrolls = Array.from(columnsEl.querySelectorAll('.qdpt-list'), list => list.scrollTop);
             columnsEl.innerHTML = '';
             if (activeTab === 'items') {
@@ -5964,6 +5999,13 @@ html.script-dock-wrap .ah-panel {
             }
         };
         backdrop.querySelector('.qdpt-refresh').addEventListener('click', refreshAll);
+        const scheduleRender = () => {
+            if (renderScheduled) return;
+            renderScheduled = setTimeout(() => {
+                renderScheduled = null;
+                if (backdrop.isConnected) render();
+            }, 300);
+        };
         const onGameEvent = message => {
             if (!backdrop.isConnected) {
                 gameEventListeners.delete(onGameEvent);
@@ -5980,7 +6022,7 @@ html.script-dock-wrap .ah-panel {
                 status.style.color = '#e2c078';
                 status.style.display = '';
             } else return;
-            render();
+            scheduleRender();
         };
         gameEventListeners.add(onGameEvent);
         await refreshAll();
@@ -6258,7 +6300,7 @@ function switchTab(tab) {
             const entries = await (gameSocket
                 ? requestGameEvent('inventory', 'inv-get', latestInventory).then(async list => {
                     if (!list.length) return readSellableInventoryFromDOM();
-                    const payload = await fetch(ITEMS_JSON_URL).then(r => r.json());
+                    const payload = await loadItemsJson();
                     const catalogItems = Array.isArray(payload) ? payload : (payload.items || []);
                     const catalog = new Map(catalogItems.map(i => [String(i.id), i]));
                     return list.map(entry => {
@@ -6755,6 +6797,7 @@ markAllBtn.addEventListener('click', () => {
         let sellEntries = [];
         let selectedSellEntry = null;
         let renderLimit = 100;
+        let sellRenderLimit = 100;
         const list = backdrop.querySelector('.market-list');
         const status = backdrop.querySelector('.market-status');
         const search = backdrop.querySelector('.market-search');
@@ -6801,7 +6844,7 @@ markAllBtn.addEventListener('click', () => {
                     : a.name.localeCompare(b.name, 'pt-BR'));
             list.innerHTML = '';
             status.textContent = `${filtered.length} disponível(is) para anunciar`;
-            filtered.forEach(entry => {
+            filtered.slice(0, sellRenderLimit).forEach(entry => {
                 const row = document.createElement('button');
                 row.type = 'button';
                 row.className = `market-sell-row${selectedSellEntry === entry ? ' on' : ''}`;
@@ -6818,17 +6861,29 @@ markAllBtn.addEventListener('click', () => {
                 });
                 list.appendChild(row);
             });
+            if (filtered.length > sellRenderLimit) {
+                const more = document.createElement('button');
+                more.type = 'button';
+                more.className = 'mk-bulk-btn';
+                more.style.cssText = 'margin:5px auto;padding:8px 18px;';
+                more.textContent = `${tr('loadMore')} (+${Math.min(100, filtered.length - sellRenderLimit)})`;
+                more.addEventListener('click', () => {
+                    sellRenderLimit += 100;
+                    renderSell();
+                });
+                list.appendChild(more);
+            }
         };
 
         const loadSell = async () => {
             status.textContent = tr('loading');
+            sellRenderLimit = 100;
             try {
-                const [inventory, pokemon, itemPayload, ballPayload] = await Promise.all([
-                    requestFreshGameEvent('inventory', 'inv-get', { timeoutMs: 3500, attempts: 2 }),
-                    requestFreshGameEvent('pokes', 'pokes-get', { timeoutMs: 3500, attempts: 2 }),
-                    fetch(ITEMS_JSON_URL).then(response => response.json()),
-                    loadBallCatalog().catch(() => ({ catalog: [], counts: {} }))
-                ]);
+                // Uma requisição de cada vez: evita sobrecarregar o WebSocket com muitos Pokémon.
+                const inventory = await requestFreshGameEvent('inventory', 'inv-get', { timeoutMs: 3500, attempts: 2 });
+                const pokemon = await requestFreshGameEvent('pokes', 'pokes-get', { timeoutMs: 10000, attempts: 2 });
+                const itemPayload = await loadItemsJson();
+                const ballPayload = await loadBallCatalog().catch(() => ({ catalog: [], counts: {} }));
                 const itemMap = new Map((itemPayload.items || []).map(item => [String(item.id), item]));
                 sellEntries = inventory.filter(entry => Number(entry.quantity) > 0).map(entry => {
                     const item = itemMap.get(String(entry.itemId)) || {};
@@ -7052,6 +7107,7 @@ markAllBtn.addEventListener('click', () => {
             if (marketMode === 'sell') loadSell(); else load();
         }));
         [sellKind, sellSearch, sellIvMin, sellQualityMin, sellType].forEach(control => control.addEventListener('input', () => {
+            sellRenderLimit = 100;
             selectedSellEntry = null;
             sellSubmit.disabled = true;
             renderSell();
@@ -8567,24 +8623,31 @@ markAllBtn.addEventListener('click', () => {
 
     // O botão "Pronto" é um toggle: o estado fica em aria-pressed. Só clica quando está desmarcado, com papel escolhido e com intervalo mínimo entre cliques, para não desmarcar a equipe sem querer.
     function autoDungeonReady() {
-        if (!preferenceEnabled(STORAGE_DUNGEON_AUTO_READY)) return;
+        const autoAccept = preferenceEnabled(STORAGE_DUNGEON_AUTO_READY);
+        const plan = loadDungeonAutoPlan();
+        const run = loadDungeonAutoRun();
+        if (!autoAccept && !plan.enabled && !run) return;
         const now = Date.now();
-        const readyButton = document.querySelector(DUNGEON_READY_SELECTOR);
-        if (readyButton && !readyButton.disabled && readyButton.getAttribute('aria-pressed') === 'false' && now - dungeonLastReadyClickAt >= 3000) {
-            const team = readyButton.closest('.dgw-team');
-            const role = readyButton.closest('.dgw-mem').querySelector('select');
-            if (role && role.value && !DUNGEON_GEM_RE.test(team.textContent)) {
-                dungeonLastReadyClickAt = now;
-                readyButton.click();
+        if (autoAccept) {
+            const readyButton = document.querySelector(DUNGEON_READY_SELECTOR);
+            if (readyButton && !readyButton.disabled && readyButton.getAttribute('aria-pressed') === 'false' && now - dungeonLastReadyClickAt >= 3000) {
+                const team = readyButton.closest('.dgw-team');
+                const role = readyButton.closest('.dgw-mem').querySelector('select');
+                if (role && role.value && !DUNGEON_GEM_RE.test(team.textContent)) {
+                    dungeonLastReadyClickAt = now;
+                    readyButton.click();
+                }
             }
         }
 
-        const resultOk = [...document.querySelectorAll('.dgw-result .dgw-team-btns button')].find(b => b.textContent.trim().toLowerCase() === 'ok');
-        if (resultOk && !resultOk.disabled && now - dungeonResultClickedAt >= 2000) {
+        const resultOk = findDungeonResultOk();
+        if (resultOk && !resultOk.disabled && (autoAccept || plan.enabled) && now - dungeonResultClickedAt >= 2000) {
             dungeonResultClickedAt = now;
+            clearDungeonAutoRun();
             resultOk.click();
         }
 
+        if (!autoAccept && !(run && plan.acceptAfterPlay)) return;
         document.querySelectorAll('button').forEach(button => {
             if (button.disabled || !DUNGEON_ACCEPT_LABELS.has(button.textContent.trim().toLowerCase())) return;
             if (now - dungeonAcceptClickedAt < 5000) return;
@@ -8597,7 +8660,14 @@ markAllBtn.addEventListener('click', () => {
 
     function injectDungeonAutoAcceptSwitch() {
         const team = document.querySelector('.dgw-team');
-        if (!team || !team.querySelector('.dgw-mem.is-me') || team.querySelector('.script-dungeon-autoaccept')) return;
+        if (!team) return;
+        const { isLeader } = getDungeonLeaderState();
+        const me = team.querySelector('.dgw-mem.is-me');
+        if (!me || isLeader) {
+            team.querySelector('.script-dungeon-autoaccept')?.remove();
+            return;
+        }
+        if (team.querySelector('.script-dungeon-autoaccept')) return;
 
         const row = document.createElement('label');
         row.className = 'script-dungeon-autoaccept';
@@ -8612,6 +8682,343 @@ markAllBtn.addEventListener('click', () => {
         const lastMember = members[members.length - 1];
         if (lastMember) lastMember.after(row);
         else team.prepend(row);
+    }
+
+    const DUNGEON_AUTO_TYPES = ['bronze', 'silver', 'golden', 'crystal'];
+    const DUNGEON_AUTO_RUN_TIMEOUT_MS = 15 * 60 * 1000;
+    let dungeonAutoStatus = '';
+
+    function loadDungeonAutoPlan() {
+        const empty = { enabled: false, acceptAfterPlay: true, targets: {}, spent: {}, stageNames: {}, perMember: {} };
+        try {
+            return { ...empty, ...JSON.parse(localStorage.getItem(STORAGE_DUNGEON_AUTO_PLAN) || '{}') };
+        } catch (error) {
+            return empty;
+        }
+    }
+    function saveDungeonAutoPlan(plan) { localStorage.setItem(STORAGE_DUNGEON_AUTO_PLAN, JSON.stringify(plan)); }
+    function loadDungeonAutoRun() {
+        try {
+            return JSON.parse(localStorage.getItem(STORAGE_DUNGEON_AUTO_RUN) || 'null');
+        } catch (error) {
+            return null;
+        }
+    }
+    function saveDungeonAutoRun(run) { localStorage.setItem(STORAGE_DUNGEON_AUTO_RUN, JSON.stringify(run)); }
+    function clearDungeonAutoRun() { localStorage.removeItem(STORAGE_DUNGEON_AUTO_RUN); }
+
+    function getDungeonLeaderState() {
+        const team = document.querySelector('.dgw-team');
+        const me = team ? team.querySelector('.dgw-mem.is-me') : null;
+        return {
+            team,
+            isLeader: !!(me && me.querySelector('.dgw-crown')),
+            members: team ? team.querySelectorAll('.dgw-mem').length : 0
+        };
+    }
+    function getDungeonActiveType() {
+        const category = document.querySelector('.dgw-cat.is-on');
+        if (!category) return null;
+        return DUNGEON_AUTO_TYPES.find(type => category.classList.contains(`dgw-cat-${type}`)) || null;
+    }
+    function getDungeonOwnedKeys(type) {
+        const category = document.querySelector(`.dgw-cat.dgw-cat-${type}`);
+        const match = category ? category.textContent.match(/×\s*(\d+)/) : null;
+        return match ? Number(match[1]) : 0;
+    }
+    function getDungeonStageButtons() { return [...document.querySelectorAll('.dgw-dlist .dgw-dpick')]; }
+    function getDungeonStageName(button) {
+        const name = button.querySelector('.dgw-dpick-name');
+        return name ? name.textContent.trim() : '';
+    }
+    function getDungeonPerMember() {
+        const entry = document.querySelector('.dgw-entry');
+        const match = entry ? entry.textContent.match(/Entrada:\s*(\d+)/) : null;
+        return match ? Number(match[1]) : null;
+    }
+    function clickDungeonCategory(type) {
+        const category = document.querySelector(`.dgw-cat.dgw-cat-${type}`);
+        if (category) category.click();
+    }
+
+    // Escolhe o próximo estágio com cota restante que caiba no custo da equipe (chaves por membro × membros). Tipos sem chaves suficientes são pulados.
+    function pickDungeonAutoStage(plan, members) {
+        let hasTarget = false;
+        let blockedByKeys = false;
+        for (const type of DUNGEON_AUTO_TYPES) {
+            const targets = plan.targets[type] || {};
+            const spent = plan.spent[type] || {};
+            const names = plan.stageNames[type] || Object.keys(targets);
+            const pending = names.filter(name => (targets[name] || 0) > (spent[name] || 0));
+            if (!pending.length) continue;
+            hasTarget = true;
+            const cost = (plan.perMember[type] || 1) * members;
+            if (getDungeonOwnedKeys(type) < cost) {
+                blockedByKeys = true;
+                continue;
+            }
+            const stage = pending.find(name => targets[name] - (spent[name] || 0) >= cost);
+            if (stage) return { type, stage };
+        }
+        if (!hasTarget) dungeonAutoStatus = 'Defina quantas chaves gastar em cada estágio.';
+        else if (blockedByKeys) dungeonAutoStatus = 'Sem chaves suficientes para continuar.';
+        else dungeonAutoStatus = 'Cotas concluídas ou sem espaço para o custo da equipe.';
+        return null;
+    }
+
+    // Tela de resultado da dungeon ("Vitória" + botão OK). Só vale com a janela de dungeons aberta; "Vitória(s)" do card não conta.
+    function findDungeonResultOk() {
+        if (!document.querySelector('.dgw-window')) return null;
+        const oks = [...document.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent !== null && b.textContent.trim().toLowerCase() === 'ok');
+        return oks.find(button => {
+            if (button.closest('.dgw-result')) return true;
+            let node = button.parentElement;
+            for (let i = 0; i < 8 && node; i++, node = node.parentElement) {
+                if (node.textContent.length > 1500) break;
+                if (/vit[oó]ria(?!\(s\))/i.test(node.textContent)) return true;
+            }
+            return false;
+        }) || null;
+    }
+
+    function updateDungeonAutoRun(run) {
+        const resultVisible = !!findDungeonResultOk();
+        if (resultVisible && !run.sawResult) {
+            run.sawResult = true;
+            saveDungeonAutoRun(run);
+        }
+        if ((run.sawResult && !resultVisible) || Date.now() - run.startedAt > DUNGEON_AUTO_RUN_TIMEOUT_MS) {
+            clearDungeonAutoRun();
+            dungeonAutoStatus = 'Dungeon finalizada. Procurando a próxima…';
+            return;
+        }
+        dungeonAutoStatus = `Dungeon em andamento: ${run.stage}`;
+    }
+
+    // Roda a cada 1s: seleciona tipo/estágio, valida chaves e cota, e clica em Jogar. Só age para o líder da dupla/trio com a opção ativa.
+    function runDungeonAutoTick() {
+        renderDungeonAutoPanel();
+        if (!document.querySelector('.dgw-window')) return;
+        const run = loadDungeonAutoRun();
+        if (run) {
+            updateDungeonAutoRun(run);
+            return;
+        }
+        const plan = loadDungeonAutoPlan();
+        const { isLeader, members } = getDungeonLeaderState();
+        if (!plan.enabled || !isLeader || members < 2) return;
+
+        const next = pickDungeonAutoStage(plan, members);
+        if (!next) return;
+        if (getDungeonActiveType() !== next.type) {
+            clickDungeonCategory(next.type);
+            return;
+        }
+        const stageButton = getDungeonStageButtons().find(button => getDungeonStageName(button) === next.stage);
+        if (!stageButton) return;
+        if (!stageButton.classList.contains('is-sel')) {
+            stageButton.click();
+            return;
+        }
+
+        const perMember = getDungeonPerMember();
+        if (perMember === null) return;
+        plan.perMember[next.type] = perMember;
+        const cost = perMember * members;
+        const spent = (plan.spent[next.type] || {})[next.stage] || 0;
+        const target = (plan.targets[next.type] || {})[next.stage] || 0;
+        if (target - spent < cost || getDungeonOwnedKeys(next.type) < cost) {
+            saveDungeonAutoPlan(plan);
+            return;
+        }
+        const play = document.querySelector('.dgw-play');
+        if (!play || play.disabled || play.getAttribute('aria-disabled') === 'true') {
+            dungeonAutoStatus = 'Aguardando a equipe ficar pronta…';
+            saveDungeonAutoPlan(plan);
+            return;
+        }
+
+        plan.spent[next.type] = { ...(plan.spent[next.type] || {}), [next.stage]: spent + cost };
+        saveDungeonAutoPlan(plan);
+        saveDungeonAutoRun({ type: next.type, stage: next.stage, cost, startedAt: Date.now(), sawResult: false });
+        dungeonAutoStatus = `Entrando em ${next.stage} (${cost} chave(s))`;
+        play.click();
+    }
+
+    function setDungeonAutoText(element, text) {
+        if (element.textContent !== text) element.textContent = text;
+    }
+    function capitalizeDungeonType(type) { return type.charAt(0).toUpperCase() + type.slice(1); }
+
+    function makeDungeonAutoCheckbox(label, checked, onChange) {
+        const row = document.createElement('label');
+        row.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:pointer;';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = checked;
+        input.addEventListener('change', () => onChange(input.checked));
+        const text = document.createElement('span');
+        text.textContent = label;
+        row.append(input, text);
+        return row;
+    }
+
+    function buildDungeonAutoPanel(panel, plan, type, names) {
+        panel.innerHTML = '';
+        panel.style.cssText = 'margin:8px 0;padding:10px;background:#14222d;border:1px solid #1f3545;border-radius:7px;color:#e2e8f0;font-size:12px;display:flex;flex-direction:column;gap:8px;';
+
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+        const title = document.createElement('b');
+        title.textContent = 'Auto dungeon';
+        head.append(title, makeDungeonAutoCheckbox('Ativar', plan.enabled, checked => {
+            const current = loadDungeonAutoPlan();
+            current.enabled = checked;
+            saveDungeonAutoPlan(current);
+            refreshDungeonAutoPanel(panel);
+        }));
+
+        const accept = makeDungeonAutoCheckbox('Aceitar a dungeon automaticamente após Jogar', plan.acceptAfterPlay, checked => {
+            const current = loadDungeonAutoPlan();
+            current.acceptAfterPlay = checked;
+            saveDungeonAutoPlan(current);
+        });
+
+        const typeRow = document.createElement('div');
+        typeRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+        DUNGEON_AUTO_TYPES.forEach(key => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.type = key;
+            button.style.cssText = 'flex:1 1 0;min-width:0;padding:6px 8px;border-radius:5px;border:1px solid #273f52;color:#e2e8f0;cursor:pointer;font-size:12px;';
+            button.addEventListener('click', () => clickDungeonCategory(key));
+            typeRow.appendChild(button);
+        });
+
+        const stageBox = document.createElement('div');
+        stageBox.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+        if (!names.length) {
+            const empty = document.createElement('span');
+            empty.textContent = 'Nenhum estágio visível para esta chave.';
+            stageBox.appendChild(empty);
+        }
+        names.forEach(name => {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) 78px 80px;gap:6px;align-items:center;';
+            const label = document.createElement('span');
+            label.textContent = name;
+            label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.min = '0';
+            input.step = '1';
+            input.placeholder = 'chaves';
+            input.value = (plan.targets[type] || {})[name] || '';
+            input.style.cssText = 'width:100%;box-sizing:border-box;background:#0c161f;color:#e2e8f0;border:1px solid #273f52;border-radius:5px;padding:4px 6px;';
+            input.addEventListener('change', () => {
+                const current = loadDungeonAutoPlan();
+                const value = Math.max(0, Math.floor(Number(input.value) || 0));
+                current.targets[type] = { ...(current.targets[type] || {}), [name]: value };
+                saveDungeonAutoPlan(current);
+                input.value = value || '';
+                refreshDungeonAutoPanel(panel);
+            });
+            const spent = document.createElement('span');
+            spent.dataset.spentStage = name;
+            spent.style.cssText = 'font-size:11px;opacity:.8;text-align:right;';
+            row.append(label, input, spent);
+            stageBox.appendChild(row);
+        });
+
+        const summary = document.createElement('span');
+        summary.dataset.role = 'summary';
+        const status = document.createElement('span');
+        status.dataset.role = 'status';
+        status.style.cssText = 'font-size:11px;opacity:.85;';
+
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+        const resetButton = document.createElement('button');
+        resetButton.type = 'button';
+        resetButton.textContent = 'Zerar gastos';
+        resetButton.style.cssText = 'padding:4px 8px;border-radius:5px;border:1px solid #273f52;background:#0c161f;color:#e2e8f0;cursor:pointer;font-size:11px;';
+        resetButton.addEventListener('click', () => {
+            const current = loadDungeonAutoPlan();
+            current.spent = {};
+            saveDungeonAutoPlan(current);
+            refreshDungeonAutoPanel(panel);
+        });
+        const stopButton = document.createElement('button');
+        stopButton.type = 'button';
+        stopButton.textContent = 'Parar corrida atual';
+        stopButton.style.cssText = resetButton.style.cssText;
+        stopButton.addEventListener('click', () => {
+            clearDungeonAutoRun();
+            dungeonAutoStatus = 'Corrida atual cancelada manualmente.';
+            refreshDungeonAutoPanel(panel);
+        });
+        actions.append(resetButton, stopButton);
+
+        panel.append(head, accept, typeRow, summary, stageBox, status, actions);
+    }
+
+    function refreshDungeonAutoPanel(panel) {
+        const plan = loadDungeonAutoPlan();
+        const type = getDungeonActiveType();
+        panel.querySelectorAll('button[data-type]').forEach(button => {
+            const key = button.dataset.type;
+            setDungeonAutoText(button, `${capitalizeDungeonType(key)} ×${getDungeonOwnedKeys(key)}`);
+            button.style.background = key === type ? '#1f4a66' : '#0c161f';
+        });
+        panel.querySelectorAll('[data-spent-stage]').forEach(el => {
+            const name = el.dataset.spentStage;
+            const spent = ((plan.spent[type] || {})[name]) || 0;
+            setDungeonAutoText(el, `gasto ${spent}`);
+        });
+        let remaining = 0;
+        if (type) {
+            const targets = plan.targets[type] || {};
+            const spent = plan.spent[type] || {};
+            remaining = Object.keys(targets).reduce((sum, name) => sum + Math.max(0, (Number(targets[name]) || 0) - (spent[name] || 0)), 0);
+        }
+        const owned = type ? getDungeonOwnedKeys(type) : 0;
+        const summary = panel.querySelector('[data-role="summary"]');
+        if (type) {
+            const fits = remaining <= owned;
+            setDungeonAutoText(summary, `Restante planejado: ${remaining} · Chaves ${capitalizeDungeonType(type)}: ${owned} ${fits ? '✔' : '⚠ planejado maior que as chaves'}`);
+        } else {
+            setDungeonAutoText(summary, '');
+        }
+        const status = panel.querySelector('[data-role="status"]');
+        setDungeonAutoText(status, !plan.enabled ? 'Desativado.' : (dungeonAutoStatus || 'Ativo: aguardando a equipe.'));
+    }
+
+    // Painel só para o líder de dupla/trio. Reconstrói só quando a categoria ou os estágios mudam, para não perder o foco dos inputs.
+    function renderDungeonAutoPanel() {
+        const { team, isLeader } = getDungeonLeaderState();
+        let panel = document.querySelector('.script-dga');
+        if (!team || !isLeader) {
+            if (panel) panel.remove();
+            return;
+        }
+        const plan = loadDungeonAutoPlan();
+        const type = getDungeonActiveType();
+        const names = getDungeonStageButtons().map(getDungeonStageName).filter(Boolean);
+        if (type && names.length && JSON.stringify(plan.stageNames[type]) !== JSON.stringify(names)) {
+            plan.stageNames[type] = names;
+            saveDungeonAutoPlan(plan);
+        }
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.className = 'script-dga';
+            team.after(panel);
+        }
+        const signature = `${type}|${names.join(',')}`;
+        if (panel.dataset.signature !== signature) {
+            buildDungeonAutoPanel(panel, plan, type, names);
+            panel.dataset.signature = signature;
+        }
+        refreshDungeonAutoPanel(panel);
     }
 
     // Escolher o papel não muda a DOM, então o observer não dispara; por isso ouvimos a troca do select.
@@ -8663,7 +9070,7 @@ markAllBtn.addEventListener('click', () => {
         injectQuickTPButton();
         applyDockWrapLayout();
         observeDockResize();
-        setInterval(() => { syncSidebarLocation(); updateDailyGiftButton(); }, 1000);
+        setInterval(() => { syncSidebarLocation(); updateDailyGiftButton(); runDungeonAutoTick(); }, 1000);
         loadNativeLocks();
     }
 

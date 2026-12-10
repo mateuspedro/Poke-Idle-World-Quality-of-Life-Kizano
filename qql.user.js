@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.1.6
+// @version      11.1.7
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -667,6 +667,9 @@ async function toggleNativePokemonLock(pokemonId, locked) {
     const CUSTOM_FONT_FAMILY = 'PIW Uploaded Font';
     const STORAGE_DOCK_WRAP = 'script_dock_wrap_v1';
     const STORAGE_DUNGEON_AUTO_READY = 'script_dungeon_auto_ready_v1';
+    const STORAGE_AUTO_HEAL_CITY = 'script_auto_heal_city_v1';
+    const STORAGE_HEAL_ARMED = 'script_auto_heal_armed_v1';
+    const STORAGE_NURSE_JOY_PLATE = 'script_nurse_joy_plate_v1';
 
     const GAME_FONT_OPTIONS = {
         barlow: 'Barlow, "Barlow Fallback", system-ui, sans-serif',
@@ -1778,11 +1781,10 @@ function isNativeLocked(entry) {
             backdrop-filter: blur(4px);
         }
         #script-sidebar[data-location="hunt"] .script-sidebar-wrap,
-        #script-sidebar[data-location="hunt"] #dock-btn-depot,
         #script-sidebar:not([data-location="hunt"]) #dock-btn-city {
             display: none !important;
         }
-        #dock-btn-quick-tp, #dock-btn-shops, #dock-btn-depot, #dock-btn-city, #dock-btn-daily-gift {
+        #dock-btn-quick-tp, #dock-btn-map, #dock-btn-shops, #dock-btn-depot, #dock-btn-city, #dock-btn-daily-gift {
             background: transparent;
             border: 0;
             box-shadow: none;
@@ -1790,7 +1792,7 @@ function isNativeLocked(entry) {
             width: 36px; height: 36px; border-radius: 8px; cursor: pointer;
             transition: background .15s;
         }
-        #dock-btn-quick-tp:hover, #dock-btn-shops:hover, #dock-btn-depot:hover, #dock-btn-city:hover, #dock-btn-daily-gift:hover {
+        #dock-btn-quick-tp:hover, #dock-btn-map:hover, #dock-btn-shops:hover, #dock-btn-depot:hover, #dock-btn-city:hover, #dock-btn-daily-gift:hover {
             background: rgba(255,255,255,.12);
         }
         #dock-btn-daily-gift { font-size: 18px; line-height: 1; }
@@ -1807,6 +1809,7 @@ function isNativeLocked(entry) {
         #script-sidebar[data-location="hunt"] #dock-btn-quick-tp[hidden],
         #script-sidebar[data-location="unknown"] #dock-btn-quick-tp[hidden] { display: inline-flex !important; }
         #dock-btn-quick-tp { color: #ffcc00; font-size: 16px; font-weight: bold; }
+        #dock-btn-map { color: #f6ad55; font-size: 16px; }
         #dock-btn-shops { color: #9ae6b4; font-size: 15px; }
         #dock-btn-depot { color: #90cdf4; font-size: 15px; }
         #dock-btn-city { font-size: 20px; line-height: 1; }
@@ -3363,6 +3366,8 @@ html.script-dock-wrap .ah-panel {
 
     const CITY_NAMES = /\b(?:cerulean(?: city)?|pewter(?: city)?|lavender(?: town)?|viridian(?: city)?|cassino|casino)\b/i;
     function isCityName(name) { return CITY_NAMES.test(String(name || '').replace(/\[[^\]]*]/g, ' ').trim()); }
+    const MARKET_NAMES = /\b(?:shopping|mercado|market)\b/i;
+    function isMarketName(name) { return MARKET_NAMES.test(String(name || '').replace(/\[[^\]]*]/g, ' ').trim()); }
     function isCityMarker(marker, name) {
         const metadata = [
             marker?.className, marker?.type, marker?.kind, marker?.tag, marker?.category,
@@ -3622,6 +3627,7 @@ html.script-dock-wrap .ah-panel {
         if (location) {
             const clean = location.replace(/\[[^\]]*]/g, ' ').trim();
             if (isCityName(clean)) return 'city';
+            if (isMarketName(clean)) return 'market';
             const marker = findMappedHunt(clean);
             if (marker && !isCityMarker(marker, clean)) return 'hunt';
             if (document.querySelector('[data-guide="capture-bar"], .hunt-ui, .battle-window, .wild-pokemon')) return 'hunt';
@@ -3635,17 +3641,109 @@ html.script-dock-wrap .ah-panel {
         const sidebar = document.getElementById('script-sidebar');
         if (!sidebar) return;
         const location = getSidebarLocation();
-        if (sidebar.dataset.location !== location) {
-        sidebar.dataset.location = location;
-        if (location === 'hunt') {
-            sidebar.querySelectorAll('.script-shop-menu').forEach(menu => { menu.hidden = true; });
-            document.querySelector('.qdpt-backdrop')?.remove();
-            document.querySelector('.script-market-backdrop')?.remove();
+        const previousLocation = sidebar.dataset.location;
+        if (previousLocation !== location) {
+            sidebar.dataset.location = location;
+            if (location === 'hunt') localStorage.setItem(STORAGE_HEAL_ARMED, 'true');
+            if (location === 'city' && localStorage.getItem(STORAGE_HEAL_ARMED) === 'true') {
+                localStorage.removeItem(STORAGE_HEAL_ARMED);
+                maybeHealOnCityReturn();
+            }
+            if (location === 'hunt') {
+                sidebar.querySelectorAll('.script-shop-menu').forEach(menu => { menu.hidden = true; });
+                document.querySelector('.qdpt-backdrop')?.remove();
+                document.querySelector('.script-market-backdrop')?.remove();
+            }
         }
-    const shopsBtn = document.getElementById('dock-btn-shops');
-    if (shopsBtn) shopsBtn.style.display = (location === 'city') ? '' : 'none';
-    }
+        const showShopItems = location === 'city' || location === 'market';
+        ['dock-btn-shops', 'dock-btn-depot'].forEach(id => {
+            const button = document.getElementById(id);
+            if (button) button.style.display = showShopItems ? '' : 'none';
+        });
         updateNavButtonAppearance();
+    }
+
+    function isAutoHealCityActive() { return localStorage.getItem(STORAGE_AUTO_HEAL_CITY) !== 'false'; }
+
+    function waitUntil(check, timeoutMs = 1500, step = 100) {
+        return new Promise(resolve => {
+            const started = Date.now();
+            const tick = () => {
+                const value = check();
+                if (value) return resolve(value);
+                if (Date.now() - started >= timeoutMs) return resolve(null);
+                setTimeout(tick, step);
+            };
+            tick();
+        });
+    }
+
+    function getNpcDialogName() {
+        return document.querySelector('.npc-dialog .npc-dlg-name')?.textContent.trim() || '';
+    }
+
+    function closeNpcDialog() {
+        Array.from(document.querySelectorAll('.npc-dialog button'))
+            .find(button => button.textContent.trim() === '×')?.click();
+    }
+
+    function getNurseJoyPlates() {
+        return Array.from(document.querySelectorAll('.field-plate'))
+            .filter(plate => plate.querySelector('.npc-plate-btn')?.textContent.trim() === 'Conversar');
+    }
+
+    // Os nomes dos NPCs são desenhados em canvas, então a Nurse Joy é identificada pelo nome do diálogo.
+    async function healTeamAtNurseJoy() {
+        if (await waitUntil(() => getNurseJoyPlates().length, 4000) === null) return false;
+        if (document.querySelector('.npc-dialog')) closeNpcDialog();
+        await waitUntil(() => !document.querySelector('.npc-dialog'), 1000);
+
+        const cachedStyle = localStorage.getItem(STORAGE_NURSE_JOY_PLATE);
+        const plates = getNurseJoyPlates();
+        const ordered = [
+            ...plates.filter(plate => plate.getAttribute('style') === cachedStyle),
+            ...plates.filter(plate => plate.getAttribute('style') !== cachedStyle)
+        ];
+        for (const plate of ordered) {
+            plate.querySelector('.npc-plate-btn').click();
+            const name = await waitUntil(getNpcDialogName, 1500);
+            if (name === 'Nurse Joy') {
+                const healButton = Array.from(document.querySelectorAll('.npc-dialog .npc-dlg-btn'))
+                    .find(button => /curar/i.test(button.textContent));
+                if (!healButton) return false;
+                healButton.click();
+                localStorage.setItem(STORAGE_NURSE_JOY_PLATE, plate.getAttribute('style') || '');
+                return true;
+            }
+            closeNpcDialog();
+            await waitUntil(() => !document.querySelector('.npc-dialog'), 1000);
+        }
+        return false;
+    }
+
+    // Chamado apenas na primeira volta à cidade após uma caçada (ver STORAGE_HEAL_ARMED).
+    function maybeHealOnCityReturn() {
+        if (!isAutoHealCityActive()) return;
+        setTimeout(() => {
+            healTeamAtNurseJoy().catch(error => console.warn('Auto-cura na Nurse Joy falhou:', error));
+        }, 1500);
+    }
+
+    function injectNurseJoyHealSwitch() {
+        const dialog = document.querySelector('.npc-dialog');
+        if (!dialog || getNpcDialogName() !== 'Nurse Joy' || dialog.querySelector('.script-auto-heal')) return;
+        const actions = dialog.querySelector('.npc-dlg-actions');
+        if (!actions) return;
+
+        const row = document.createElement('label');
+        row.className = 'script-auto-heal';
+        row.title = 'Ao voltar para a cidade, o script vai até a Nurse Joy e cura sua equipe';
+        row.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;cursor:pointer;';
+        row.innerHTML = `<input type="checkbox"${isAutoHealCityActive() ? ' checked' : ''}><span>Curar ao voltar para a cidade</span>`;
+        row.querySelector('input').addEventListener('change', event => {
+            localStorage.setItem(STORAGE_AUTO_HEAL_CITY, String(event.target.checked));
+        });
+        actions.after(row);
     }
 
     function updateNavButtonAppearance() {
@@ -3682,15 +3780,12 @@ html.script-dock-wrap .ah-panel {
         }
     }
 
-    const DAILY_GIFT_CLAIMED_KEY = 'qql.dailyGift.claimedDay';
-
-    function getTodayKey() {
-        const now = new Date();
-        return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
-    }
+    // Timestamp (ms) em que o próximo resgate fica disponível, lido do contador "Disponível em" do jogo.
+    const DAILY_GIFT_NEXT_KEY = 'qql.dailyGift.nextAt';
 
     function isDailyGiftPending() {
-        return localStorage.getItem(DAILY_GIFT_CLAIMED_KEY) !== getTodayKey();
+        const nextAt = Number(localStorage.getItem(DAILY_GIFT_NEXT_KEY));
+        return !nextAt || Date.now() >= nextAt;
     }
 
     function updateDailyGiftButton() {
@@ -3702,8 +3797,13 @@ html.script-dock-wrap .ah-panel {
         if (button.title !== title) button.title = title;
     }
 
-    function markDailyGiftClaimed() {
-        localStorage.setItem(DAILY_GIFT_CLAIMED_KEY, getTodayKey());
+    function markDailyGiftClaimed(remainingMs) {
+        localStorage.setItem(DAILY_GIFT_NEXT_KEY, String(Date.now() + remainingMs));
+        updateDailyGiftButton();
+    }
+
+    function markDailyGiftPending() {
+        localStorage.removeItem(DAILY_GIFT_NEXT_KEY);
         updateDailyGiftButton();
     }
 
@@ -3712,24 +3812,31 @@ html.script-dock-wrap .ah-panel {
         if (!opened) showScriptNotice('Não encontrei Daily Gift no menu (Battles / Desafios).', { isError: true });
     }
 
-    // Retorna undefined se a janela do Daily Gift estiver fechada, null se não há mais resgate disponível.
-    function findDailyGiftClaimButton() {
-        const heading = Array.from(document.querySelectorAll('h1, h2, h3, h4')).find(h => /^Daily Gift$/i.test(h.textContent.trim()));
-        if (!heading) return undefined;
-        let scope = heading.parentElement;
-        while (scope && scope !== document.body && !scope.querySelector('button')) scope = scope.parentElement;
-        return Array.from(scope?.querySelectorAll('button') || []).find(button => /(^|\s)(claim|resgatar|resgate)$/i.test(button.textContent.trim())) || null;
+    // "HH:MM:SS" ou "Dd HH:MM:SS" -> milissegundos
+    function parseDailyGiftCountdown(text) {
+        const match = String(text || '').match(/(?:(\d+)d\s*)?(\d+):(\d{2}):(\d{2})/);
+        if (!match) return null;
+        const [, days = 0, hours, minutes, seconds] = match;
+        return ((Number(days) * 24 + Number(hours)) * 60 + Number(minutes)) * 60000 + Number(seconds) * 1000;
     }
 
+    // Com o resgate de hoje feito, o jogo desabilita todos os dias e mostra "Disponível em HH:MM:SS".
+    // Sem esse contador e com um dia habilitado, a recompensa ainda está para ser pega.
     function syncDailyGiftFromWindow() {
-        const claimButton = findDailyGiftClaimButton();
-        if (claimButton === undefined) return;
-        if (claimButton && !claimButton.disabled) {
-            localStorage.removeItem(DAILY_GIFT_CLAIMED_KEY);
-            updateDailyGiftButton();
-        } else {
-            markDailyGiftClaimed();
+        const dialog = document.querySelector('[role="dialog"][aria-label="Daily Gift"]');
+        if (!dialog) return;
+
+        const countdown = dialog.querySelector('.dg-wait-clock');
+        if (countdown) {
+            if (!isDailyGiftPending()) return;
+            const remainingMs = parseDailyGiftCountdown(countdown.textContent);
+            if (remainingMs !== null) markDailyGiftClaimed(remainingMs);
+            return;
         }
+
+        const hasClaimableDay = Array.from(dialog.querySelectorAll('button'))
+            .some(button => /^Dia \d+/.test(button.textContent.trim()) && !button.disabled);
+        if (hasClaimableDay && !isDailyGiftPending()) markDailyGiftPending();
     }
 
     function injectDailyGiftButton(sidebar) {
@@ -3742,17 +3849,69 @@ html.script-dock-wrap .ah-panel {
         button.addEventListener('click', openDailyGift);
         sidebar.appendChild(button);
         updateDailyGiftButton();
+    }
 
-        // Lê o estado direto da janela do Daily Gift sempre que ela é aberta (pelo script ou manualmente).
-        document.addEventListener('click', event => {
-            const clicked = event.target.closest?.('button');
-            if (!clicked || clicked.closest('#script-sidebar')) return;
-            if (/^Daily Gift$/i.test(clicked.textContent.trim())) {
-                setTimeout(syncDailyGiftFromWindow, 1000);
-            } else if (isDailyGiftPending() && findDailyGiftClaimButton() === clicked) {
-                markDailyGiftClaimed();
-            }
+    let dockHoverBound = false;
+    let dockHoverGroup = null;
+    let dockHoverCloseTimer = null;
+    let dockHoverClicking = false;
+
+    function getDockGroupOwner(node) {
+        if (!(node instanceof Element)) return null;
+        const groupButton = node.closest('nav.game-dock button[data-dock-group]');
+        if (groupButton) return groupButton;
+        const panel = node.closest('nav.game-dock [role="group"][id$="-actions"]');
+        return panel ? document.getElementById(panel.id.replace(/-actions$/, '')) : null;
+    }
+
+    function clickDockGroupProgrammatically(groupButton) {
+        dockHoverClicking = true;
+        try { groupButton.click(); } finally { dockHoverClicking = false; }
+    }
+
+    function scheduleDockGroupHoverClose(groupButton) {
+        clearTimeout(dockHoverCloseTimer);
+        dockHoverCloseTimer = setTimeout(() => {
+            if (dockHoverGroup !== groupButton) return;
+            const panel = document.getElementById(`${groupButton.id}-actions`);
+            if (groupButton.matches(':hover') || panel?.matches(':hover')) return;
+            dockHoverGroup = null;
+            if (groupButton.getAttribute('aria-expanded') === 'true') clickDockGroupProgrammatically(groupButton);
+        }, 200);
+    }
+
+    // Abre os grupos do dock ao passar o mouse; um clique em grupo aberto pelo hover só o fixa (não fecha).
+    function bindDockHoverMenus() {
+        if (dockHoverBound) return;
+        dockHoverBound = true;
+        document.addEventListener('mouseover', event => {
+            const groupButton = getDockGroupOwner(event.target);
+            if (!groupButton) return;
+            clearTimeout(dockHoverCloseTimer);
+            if (groupButton.getAttribute('aria-expanded') === 'true') return;
+            dockHoverGroup = groupButton;
+            clickDockGroupProgrammatically(groupButton);
         }, true);
+        document.addEventListener('mouseout', event => {
+            const groupButton = getDockGroupOwner(event.target);
+            if (groupButton && groupButton === dockHoverGroup) scheduleDockGroupHoverClose(groupButton);
+        }, true);
+        document.addEventListener('click', event => {
+            if (dockHoverClicking) return;
+            const groupButton = event.target instanceof Element ? event.target.closest('nav.game-dock button[data-dock-group]') : null;
+            if (!groupButton || groupButton !== dockHoverGroup) return;
+            dockHoverGroup = null;
+            clearTimeout(dockHoverCloseTimer);
+            if (groupButton.getAttribute('aria-expanded') !== 'true') return;
+            event.stopPropagation();
+        }, true);
+    }
+
+    async function openMapFromSidebar() {
+        const mapWindow = document.querySelector('.map-window');
+        if (mapWindow && getComputedStyle(mapWindow).display !== 'none') return;
+        const opened = await openDockAction('dock-map', /^(Map|Mapa)$/i, 'dock-world', /^(World|Mundo)$/i);
+        if (!opened) showScriptNotice('Não foi possível abrir o mapa.', { isError: true });
     }
 
     function injectQuickTPButton() {
@@ -3780,6 +3939,19 @@ html.script-dock-wrap .ah-panel {
         } else if (tpBtn.parentElement !== sidebar) {
             sidebar.appendChild(tpBtn);
         }
+
+        if (!document.getElementById('dock-btn-map')) {
+            const mapButton = document.createElement('button');
+            mapButton.id = 'dock-btn-map';
+            mapButton.className = 'dock-btn';
+            mapButton.type = 'button';
+            mapButton.textContent = '🗺️';
+            mapButton.title = 'Abrir mapa';
+            mapButton.setAttribute('aria-label', 'Abrir mapa');
+            mapButton.addEventListener('click', openMapFromSidebar);
+            tpBtn.insertAdjacentElement('afterend', mapButton);
+        }
+        bindDockHoverMenus();
 
         if (!document.getElementById('dock-btn-shops')) {
             // 🏪 Comprar (abre direto no tab Buy)
@@ -8469,6 +8641,8 @@ markAllBtn.addEventListener('click', () => {
             injectDailyKillMapButtons();
             autoDungeonReady();
             injectDungeonAutoAcceptSwitch();
+            injectNurseJoyHealSwitch();
+            syncDailyGiftFromWindow();
 
             const mapWindow = document.querySelector('.map-window');
             if (mapWindow) {
@@ -8489,7 +8663,7 @@ markAllBtn.addEventListener('click', () => {
         injectQuickTPButton();
         applyDockWrapLayout();
         observeDockResize();
-        setInterval(syncSidebarLocation, 1000);
+        setInterval(() => { syncSidebarLocation(); updateDailyGiftButton(); }, 1000);
         loadNativeLocks();
     }
 

@@ -8688,10 +8688,11 @@ markAllBtn.addEventListener('click', () => {
 
     const DUNGEON_AUTO_TYPES = ['bronze', 'silver', 'golden', 'crystal'];
     const DUNGEON_AUTO_RUN_TIMEOUT_MS = 15 * 60 * 1000;
+    const DUNGEON_AUTO_START_TIMEOUT_MS = 10 * 1000;
     let dungeonAutoStatus = '';
 
     function loadDungeonAutoPlan() {
-        const empty = { enabled: false, acceptAfterPlay: true, targets: {}, spent: {}, stageNames: {}, perMember: {}, runsDone: 0, members: 2 };
+        const empty = { enabled: false, acceptAfterPlay: true, targets: {}, spent: {}, stageNames: {}, perMember: {}, runsDone: 0 };
         try {
             return { ...empty, ...JSON.parse(localStorage.getItem(STORAGE_DUNGEON_AUTO_PLAN) || '{}') };
         } catch (error) {
@@ -8704,14 +8705,14 @@ markAllBtn.addEventListener('click', () => {
         plan.runsDone = (plan.runsDone || 0) + 1;
         saveDungeonAutoPlan(plan);
     }
-    // Estimativa de repetições restantes: cada estágio com cota livre conta quantas entradas do custo da equipe ainda cabem.
+    // Estimativa de repetições restantes: cada estágio com cota livre conta quantas entradas ainda cabem.
     function countDungeonAutoRemainingRuns(plan) {
         let runs = 0;
         let keys = 0;
         DUNGEON_AUTO_TYPES.forEach(type => {
             const targets = plan.targets[type] || {};
             const spent = plan.spent[type] || {};
-            const cost = (plan.perMember[type] || 1) * plan.members;
+            const cost = plan.perMember[type] || 1;
             Object.keys(targets).forEach(name => {
                 const left = Math.max(0, (Number(targets[name]) || 0) - (spent[name] || 0));
                 keys += left;
@@ -8730,13 +8731,21 @@ markAllBtn.addEventListener('click', () => {
     function saveDungeonAutoRun(run) { localStorage.setItem(STORAGE_DUNGEON_AUTO_RUN, JSON.stringify(run)); }
     function clearDungeonAutoRun() { localStorage.removeItem(STORAGE_DUNGEON_AUTO_RUN); }
 
+    // Solo não tem outro membro: o próprio jogador é o líder e conta como 1 membro. Na dupla/trio o líder é quem tem a coroa.
+    function isDungeonSoloMode() {
+        const active = document.querySelector('.dgw-window [role="radiogroup"][aria-label="Modo"] [role="radio"][aria-checked="true"]');
+        return !!active && active.textContent.trim() === 'Solo';
+    }
     function getDungeonLeaderState() {
         const team = document.querySelector('.dgw-team');
         const me = team ? team.querySelector('.dgw-mem.is-me') : null;
+        const solo = isDungeonSoloMode();
+        const members = team ? team.querySelectorAll('.dgw-mem').length : 0;
         return {
             team,
-            isLeader: !!(me && me.querySelector('.dgw-crown')),
-            members: team ? team.querySelectorAll('.dgw-mem').length : 0
+            solo,
+            isLeader: solo ? members <= 1 : !!(me && me.querySelector('.dgw-crown')),
+            members: solo ? 1 : members
         };
     }
     function getDungeonActiveType() {
@@ -8764,8 +8773,8 @@ markAllBtn.addEventListener('click', () => {
         if (category) category.click();
     }
 
-    // Escolhe o próximo estágio com cota restante que caiba no custo da equipe (chaves por membro × membros). Tipos sem chaves suficientes são pulados.
-    function pickDungeonAutoStage(plan, members) {
+    // Escolhe o próximo estágio com cota restante que caiba nas chaves do líder (cada entrada custa "Entrada: N" do próprio líder; os outros membros pagam com as deles).
+    function pickDungeonAutoStage(plan) {
         let hasTarget = false;
         let blockedByKeys = false;
         for (const type of DUNGEON_AUTO_TYPES) {
@@ -8775,7 +8784,7 @@ markAllBtn.addEventListener('click', () => {
             const pending = names.filter(name => (targets[name] || 0) > (spent[name] || 0));
             if (!pending.length) continue;
             hasTarget = true;
-            const cost = (plan.perMember[type] || 1) * members;
+            const cost = plan.perMember[type] || 1;
             if (getDungeonOwnedKeys(type) < cost) {
                 blockedByKeys = true;
                 continue;
@@ -8785,11 +8794,11 @@ markAllBtn.addEventListener('click', () => {
         }
         if (!hasTarget) dungeonAutoStatus = 'Defina quantas chaves gastar em cada estágio.';
         else if (blockedByKeys) dungeonAutoStatus = 'Sem chaves suficientes para continuar.';
-        else dungeonAutoStatus = 'Cotas concluídas ou sem espaço para o custo da equipe.';
+        else dungeonAutoStatus = 'Cotas concluídas ou sem espaço para a entrada.';
         return null;
     }
 
-    // Tela de resultado da dungeon ("Vitória" + botão OK). Só vale com a janela de dungeons aberta; "Vitória(s)" do card não conta.
+    // Tela de resultado da dungeon ("Vitória"/"Derrota" + botão OK). Só vale com a janela de dungeons aberta; "Vitória(s)" do card não conta.
     function findDungeonResultOk() {
         if (!document.querySelector('.dgw-window')) return null;
         const oks = [...document.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent !== null && b.textContent.trim().toLowerCase() === 'ok');
@@ -8798,14 +8807,38 @@ markAllBtn.addEventListener('click', () => {
             let node = button.parentElement;
             for (let i = 0; i < 8 && node; i++, node = node.parentElement) {
                 if (node.textContent.length > 1500) break;
-                if (/vit[oó]ria(?!\(s\))/i.test(node.textContent)) return true;
+                if (/vit[oó]ria(?!\(s\))|derrota/i.test(node.textContent)) return true;
             }
             return false;
         }) || null;
     }
 
+    // Devolve a cota do estágio quando a entrada não chega a começar (ex.: Jogar não foi aceito), para não travar nem contar chave que não foi gasta.
+    function rollbackDungeonAutoRun(run) {
+        const plan = loadDungeonAutoPlan();
+        const spent = plan.spent[run.type] || {};
+        spent[run.stage] = Math.max(0, (spent[run.stage] || 0) - run.cost);
+        plan.spent[run.type] = spent;
+        saveDungeonAutoPlan(plan);
+        clearDungeonAutoRun();
+    }
+
     function updateDungeonAutoRun(run) {
+        const windowOpen = !!document.querySelector('.dgw-window');
         const resultVisible = !!findDungeonResultOk();
+        if (!run.confirmed) {
+            // Ao clicar em Jogar o botão vira "Assistir corrida" e a janela fecha para a batalha.
+            const play = document.querySelector('.dgw-play');
+            const started = resultVisible || (play ? play.textContent.trim() !== 'Jogar' : !windowOpen);
+            if (started) {
+                run.confirmed = true;
+                saveDungeonAutoRun(run);
+            } else if (Date.now() - run.startedAt > DUNGEON_AUTO_START_TIMEOUT_MS) {
+                rollbackDungeonAutoRun(run);
+                dungeonAutoStatus = `Entrada em ${run.stage} não iniciou; cota devolvida.`;
+                return;
+            }
+        }
         if (resultVisible && !run.sawResult) {
             run.sawResult = true;
             saveDungeonAutoRun(run);
@@ -8819,25 +8852,21 @@ markAllBtn.addEventListener('click', () => {
         dungeonAutoStatus = `Dungeon em andamento: ${run.stage}`;
     }
 
-    // Roda a cada 1s: seleciona tipo/estágio, valida chaves e cota, e clica em Jogar. Só age para o líder da dupla/trio com a opção ativa.
+    // Roda a cada 1s: seleciona tipo/estágio, valida chaves e cota, e clica em Jogar. Só age para o líder (dupla/trio ou solo) com a opção ativa.
     function runDungeonAutoTick() {
         renderDungeonAutoPanel();
         renderDungeonAutoSummary();
-        if (!document.querySelector('.dgw-window')) return;
         const run = loadDungeonAutoRun();
         if (run) {
             updateDungeonAutoRun(run);
             return;
         }
+        if (!document.querySelector('.dgw-window')) return;
         const plan = loadDungeonAutoPlan();
-        const { isLeader, members } = getDungeonLeaderState();
-        if (isLeader && members >= 2 && plan.members !== members) {
-            plan.members = members;
-            saveDungeonAutoPlan(plan);
-        }
-        if (!plan.enabled || !isLeader || members < 2) return;
+        const { isLeader } = getDungeonLeaderState();
+        if (!plan.enabled || !isLeader) return;
 
-        const next = pickDungeonAutoStage(plan, members);
+        const next = pickDungeonAutoStage(plan);
         if (!next) return;
         if (getDungeonActiveType() !== next.type) {
             clickDungeonCategory(next.type);
@@ -8853,7 +8882,7 @@ markAllBtn.addEventListener('click', () => {
         const perMember = getDungeonPerMember();
         if (perMember === null) return;
         plan.perMember[next.type] = perMember;
-        const cost = perMember * members;
+        const cost = perMember;
         const spent = (plan.spent[next.type] || {})[next.stage] || 0;
         const target = (plan.targets[next.type] || {})[next.stage] || 0;
         if (target - spent < cost || getDungeonOwnedKeys(next.type) < cost) {
@@ -8869,7 +8898,7 @@ markAllBtn.addEventListener('click', () => {
 
         plan.spent[next.type] = { ...(plan.spent[next.type] || {}), [next.stage]: spent + cost };
         saveDungeonAutoPlan(plan);
-        saveDungeonAutoRun({ type: next.type, stage: next.stage, cost, startedAt: Date.now(), sawResult: false });
+        saveDungeonAutoRun({ type: next.type, stage: next.stage, cost, startedAt: Date.now(), sawResult: false, confirmed: false });
         dungeonAutoStatus = `Entrando em ${next.stage} (${cost} chave(s))`;
         play.click();
     }
@@ -9079,11 +9108,12 @@ markAllBtn.addEventListener('click', () => {
         stopButton.style.opacity = plan.enabled ? '1' : '.5';
     }
 
-    // Painel só para o líder de dupla/trio. Reconstrói só quando a categoria ou os estágios mudam, para não perder o foco dos inputs.
+    // Painel só para o líder (dupla/trio ou solo). Em solo, sem a lista de equipe, fica logo abaixo do seletor de modo. Reconstrói só quando a categoria ou os estágios mudam, para não perder o foco dos inputs.
     function renderDungeonAutoPanel() {
         const { team, isLeader } = getDungeonLeaderState();
+        const anchor = team || document.querySelector('.dgw-window [role="radiogroup"][aria-label="Modo"]');
         let panel = document.querySelector('.script-dga');
-        if (!team || !isLeader) {
+        if (!anchor || !isLeader) {
             if (panel) panel.remove();
             return;
         }
@@ -9097,7 +9127,7 @@ markAllBtn.addEventListener('click', () => {
         if (!panel) {
             panel = document.createElement('div');
             panel.className = 'script-dga';
-            team.after(panel);
+            anchor.after(panel);
         }
         const signature = `${type}|${names.join(',')}`;
         if (panel.dataset.signature !== signature) {

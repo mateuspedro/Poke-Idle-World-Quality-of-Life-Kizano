@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.5.0
+// @version      11.5.1
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -8870,9 +8870,9 @@ markAllBtn.addEventListener('click', () => {
         return null;
     }
 
-    // Tela de resultado da dungeon ("Vitória"/"Derrota" + botão OK). Só vale com a janela de dungeons aberta; "Vitória(s)" do card não conta.
+    // Tela de resultado da dungeon ("Vitória"/"Derrota" + botão OK). Sem a janela de dungeons aberta só vale durante uma corrida do auto dungeon, porque o resultado pode aparecer fora dela; "Vitória(s)" do card não conta.
     function findDungeonResultOk() {
-        if (!document.querySelector('.dgw-window')) return null;
+        if (!document.querySelector('.dgw-window') && !loadDungeonAutoRun()) return null;
         const oks = [...document.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent !== null && b.textContent.trim().toLowerCase() === 'ok');
         return oks.find(button => {
             if (button.closest('.dgw-result')) return true;

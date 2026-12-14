@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.5.1
+// @version      11.5.2
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -8627,10 +8627,8 @@ markAllBtn.addEventListener('click', () => {
     function autoDungeonReady() {
         const plan = loadDungeonAutoPlan();
         const run = loadDungeonAutoRun();
-        // Líder: o fluxo é guiado pelo Iniciar. Não-líder: segue só a opção "Auto-aceitar", que pode ser ligada ou desligada a qualquer momento.
-        const autoAccept = getDungeonLeaderState().isLeader
-            ? (plan.enabled || !!run)
-            : preferenceEnabled(STORAGE_DUNGEON_AUTO_READY);
+        autoDungeonResultOk(plan, run);
+        const autoAccept = isDungeonAutoAcceptOn(plan, run);
         if (!autoAccept) return;
         const now = Date.now();
         const readyButton = document.querySelector(DUNGEON_READY_SELECTOR);
@@ -8641,15 +8639,6 @@ markAllBtn.addEventListener('click', () => {
                 dungeonLastReadyClickAt = now;
                 readyButton.click();
             }
-        }
-
-        // Com o Stop (plan.enabled = false) a corrida em andamento ainda recebe o OK, mas nenhuma nova é iniciada.
-        const resultOk = findDungeonResultOk();
-        if (resultOk && !resultOk.disabled && (autoAccept || plan.enabled || run) && now - dungeonResultClickedAt >= 2000) {
-            dungeonResultClickedAt = now;
-            if (run) markDungeonRunDone();
-            clearDungeonAutoRun();
-            resultOk.click();
         }
 
         if (!autoAccept) return;
@@ -8885,6 +8874,26 @@ markAllBtn.addEventListener('click', () => {
         }) || null;
     }
 
+    // Líder: o fluxo é guiado pelo Iniciar. Não-líder: segue só a opção "Auto-aceitar", que pode ser ligada ou desligada a qualquer momento.
+    function isDungeonAutoAcceptOn(plan, run) {
+        return getDungeonLeaderState().isLeader
+            ? (plan.enabled || !!run)
+            : preferenceEnabled(STORAGE_DUNGEON_AUTO_READY);
+    }
+
+    // Clica no OK do resultado. Roda pelo observer e pelo tick de 1s, porque o botão pode ficar desabilitado durante a animação e ser habilitado sem mudar o DOM. Com o Stop (plan.enabled = false) a corrida em andamento ainda recebe o OK. Se o clique não fechar o resultado, tenta de novo; a corrida só é encerrada quando o resultado some (updateDungeonAutoRun).
+    function autoDungeonResultOk(plan = loadDungeonAutoPlan(), run = loadDungeonAutoRun()) {
+        const resultOk = findDungeonResultOk();
+        if (!resultOk || Date.now() - dungeonResultClickedAt < 2000) return;
+        if (!isDungeonAutoAcceptOn(plan, run) && !plan.enabled && !run) return;
+        if (run && !run.sawResult) {
+            run.sawResult = true;
+            saveDungeonAutoRun(run);
+        }
+        dungeonResultClickedAt = Date.now();
+        resultOk.click();
+    }
+
     // Devolve a cota do estágio quando a entrada não chega a começar (ex.: Jogar não foi aceito), para não travar nem contar chave que não foi gasta.
     function rollbackDungeonAutoRun(run) {
         const plan = loadDungeonAutoPlan();
@@ -8926,6 +8935,7 @@ markAllBtn.addEventListener('click', () => {
 
     // Roda a cada 1s: seleciona tipo/estágio, valida chaves e cota, e clica em Jogar. Só age para o líder (dupla/trio ou solo) com a opção ativa.
     function runDungeonAutoTick() {
+        autoDungeonResultOk();
         renderDungeonAutoPanel();
         renderDungeonAutoSummary();
         const run = loadDungeonAutoRun();

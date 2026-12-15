@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.5.2
+// @version      11.6.1
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -669,6 +669,7 @@ async function toggleNativePokemonLock(pokemonId, locked) {
     const STORAGE_DUNGEON_AUTO_READY = 'script_dungeon_auto_ready_v1';
     const STORAGE_DUNGEON_AUTO_PLAN = 'script_dungeon_auto_plan_v1';
     const STORAGE_DUNGEON_AUTO_RUN = 'script_dungeon_auto_run_v1';
+    const STORAGE_DUNGEON_AUTO_SUMMARY_POS = 'script_dungeon_auto_summary_pos_v1';
     const STORAGE_AUTO_HEAL_CITY = 'script_auto_heal_city_v1';
     const STORAGE_HEAL_ARMED = 'script_auto_heal_armed_v1';
     const STORAGE_NURSE_JOY_PLATE = 'script_nurse_joy_plate_v1';
@@ -8706,7 +8707,7 @@ markAllBtn.addEventListener('click', () => {
 
     const DUNGEON_AUTO_TYPES = ['bronze', 'silver', 'golden', 'crystal'];
     const DUNGEON_AUTO_RUN_TIMEOUT_MS = 15 * 60 * 1000;
-    const DUNGEON_AUTO_START_TIMEOUT_MS = 10 * 1000;
+    const DUNGEON_AUTO_START_TIMEOUT_MS = 20 * 1000;
     let dungeonAutoStatus = '';
 
     function loadDungeonAutoPlan() {
@@ -8721,7 +8722,7 @@ markAllBtn.addEventListener('click', () => {
     function hasDungeonAutoTargets(plan) {
         return DUNGEON_AUTO_TYPES.some(type => Object.values(plan.targets[type] || {}).some(value => Number(value) > 0));
     }
-    // Iniciar zera o contador "Feitas". Parar zera "Feitas" e os gastos, mas mantém as cotas; uma corrida já em andamento termina, mas nenhuma nova começa.
+    // Iniciar zera o contador "Feitas". Parar e o fim das cotas zeram as cotas e os gastos; uma corrida já em andamento termina, mas nenhuma nova começa.
     function startDungeonAuto() {
         const plan = loadDungeonAutoPlan();
         if (plan.enabled || loadDungeonAutoRun() || !hasDungeonAutoTargets(plan)) return;
@@ -8730,17 +8731,22 @@ markAllBtn.addEventListener('click', () => {
         saveDungeonAutoPlan(plan);
         dungeonAutoStatus = 'Ativo: aguardando a equipe.';
     }
+    function clearDungeonAutoCounters(plan) {
+        plan.targets = {};
+        plan.spent = {};
+    }
     function stopDungeonAuto() {
         const plan = loadDungeonAutoPlan();
         plan.enabled = false;
-        plan.spent = {};
         plan.runsDone = 0;
+        clearDungeonAutoCounters(plan);
         saveDungeonAutoPlan(plan);
         dungeonAutoStatus = 'Parado pelo usuário.';
     }
-    // Cotas esgotadas: desliga o plano mas mantém "Feitas" e os gastos para o usuário ver o resultado.
+    // Fim das cotas (ou sem chaves): desliga o plano e zera cotas e gastos, mas mantém "Feitas" até o próximo Iniciar/Parar.
     function finishDungeonAuto(plan, message = 'Cotas atingidas.') {
         plan.enabled = false;
+        clearDungeonAutoCounters(plan);
         saveDungeonAutoPlan(plan);
         dungeonAutoStatus = message;
     }
@@ -8904,13 +8910,18 @@ markAllBtn.addEventListener('click', () => {
         clearDungeonAutoRun();
     }
 
+    // Cabeçalho da batalha da dungeon, ex.: "Bronze" / "Grupo 2/9". Fora da janela de seleção para não confundir.
+    function isDungeonBattleVisible() {
+        return [...document.querySelectorAll('div,span')].some(el => el.children.length === 0 && el.offsetParent !== null && !el.closest('.dgw-window') && /^Grupo\s+\d+\/\d+$/.test(el.textContent.trim()));
+    }
+
     function updateDungeonAutoRun(run) {
         const windowOpen = !!document.querySelector('.dgw-window');
         const resultVisible = !!findDungeonResultOk();
         if (!run.confirmed) {
-            // Ao clicar em Jogar o botão vira "Assistir corrida" e a janela fecha para a batalha.
+            // Ao clicar em Jogar o botão vira "Assistir corrida" e a janela fecha para a batalha. Se a batalha já apareceu, a entrada começou mesmo que a janela ainda esteja no DOM.
             const play = document.querySelector('.dgw-play');
-            const started = resultVisible || (play ? play.textContent.trim() !== 'Jogar' : !windowOpen);
+            const started = resultVisible || isDungeonBattleVisible() || (play ? play.textContent.trim() !== 'Jogar' : !windowOpen);
             if (started) {
                 run.confirmed = true;
                 saveDungeonAutoRun(run);
@@ -9038,12 +9049,28 @@ markAllBtn.addEventListener('click', () => {
         const typeRow = document.createElement('div');
         typeRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
         DUNGEON_AUTO_TYPES.forEach(key => {
+            const column = document.createElement('div');
+            column.style.cssText = 'flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:4px;';
             const button = document.createElement('button');
             button.type = 'button';
             button.dataset.type = key;
-            button.style.cssText = 'flex:1 1 0;min-width:0;padding:6px 8px;border-radius:5px;border:1px solid #273f52;color:#e2e8f0;cursor:pointer;font-size:12px;';
+            button.style.cssText = 'width:100%;min-width:0;padding:6px 8px;border-radius:5px;border:1px solid #273f52;color:#e2e8f0;cursor:pointer;font-size:12px;';
             button.addEventListener('click', () => clickDungeonCategory(key));
-            typeRow.appendChild(button);
+            const clear = document.createElement('button');
+            clear.type = 'button';
+            clear.dataset.clear = key;
+            clear.textContent = 'Limpar';
+            clear.title = `Limpa as cotas de ${capitalizeDungeonType(key)} (só este tipo)`;
+            clear.style.cssText = 'width:100%;padding:3px 6px;border-radius:5px;border:1px solid #273f52;background:#0c161f;color:#cbd5e1;cursor:pointer;font-size:11px;';
+            clear.addEventListener('click', () => {
+                const current = loadDungeonAutoPlan();
+                if (current.enabled) return;
+                current.targets[key] = {};
+                saveDungeonAutoPlan(current);
+                refreshDungeonAutoPanel(panel);
+            });
+            column.append(button, clear);
+            typeRow.appendChild(column);
         });
 
         const stageBox = document.createElement('div');
@@ -9065,6 +9092,7 @@ markAllBtn.addEventListener('click', () => {
             input.step = '1';
             input.placeholder = 'chaves';
             input.className = 'script-dga-target';
+            input.dataset.stage = name;
             input.value = (plan.targets[type] || {})[name] || '';
             input.style.cssText = 'width:100%;box-sizing:border-box;background:#0c161f;color:#e2e8f0;border:1px solid #273f52;border-radius:5px;padding:4px 6px;';
             input.addEventListener('change', () => {
@@ -9120,7 +9148,18 @@ markAllBtn.addEventListener('click', () => {
             button.disabled = plan.enabled;
             button.style.opacity = plan.enabled ? '.6' : '1';
         });
-        panel.querySelectorAll('.script-dga-target').forEach(input => { input.disabled = plan.enabled; });
+        panel.querySelectorAll('.script-dga-target').forEach(input => {
+            input.disabled = plan.enabled;
+            // Não mexe no input que o usuário está digitando; os demais seguem o plano (ex.: zerado no Stop ou ao terminar).
+            if (document.activeElement === input) return;
+            const value = (plan.targets[type] || {})[input.dataset.stage] || '';
+            if (input.value !== String(value)) input.value = value;
+        });
+        panel.querySelectorAll('button[data-clear]').forEach(button => {
+            const hasTargets = Object.values(plan.targets[button.dataset.clear] || {}).some(value => Number(value) > 0);
+            button.disabled = plan.enabled || !hasTargets;
+            button.style.opacity = button.disabled ? '.5' : '1';
+        });
         panel.querySelectorAll('[data-spent-stage]').forEach(el => {
             const name = el.dataset.spentStage;
             const spent = ((plan.spent[type] || {})[name]) || 0;
@@ -9148,6 +9187,49 @@ markAllBtn.addEventListener('click', () => {
         setDungeonAutoText(status, hint);
     }
 
+    // Posição do quadro do auto dungeon, arrastável e salva no navegador. Sem posição salva ele fica no canto inferior esquerdo.
+    function loadDungeonAutoSummaryPos() {
+        try {
+            const pos = JSON.parse(localStorage.getItem(STORAGE_DUNGEON_AUTO_SUMMARY_POS) || 'null');
+            return pos && Number.isFinite(pos.left) && Number.isFinite(pos.top) ? pos : null;
+        } catch (error) {
+            return null;
+        }
+    }
+    function applyDungeonAutoSummaryPos(box, left, top) {
+        const maxLeft = Math.max(0, window.innerWidth - box.offsetWidth);
+        const maxTop = Math.max(0, window.innerHeight - box.offsetHeight);
+        box.style.left = `${Math.min(maxLeft, Math.max(0, left))}px`;
+        box.style.top = `${Math.min(maxTop, Math.max(0, top))}px`;
+        box.style.bottom = 'auto';
+    }
+    function attachDungeonAutoSummaryDrag(box) {
+        let drag = null;
+        box.addEventListener('pointerdown', event => {
+            if (event.button !== 0 || event.target.closest('button')) return;
+            const rect = box.getBoundingClientRect();
+            drag = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
+            box.setPointerCapture?.(event.pointerId);
+            event.preventDefault();
+        });
+        box.addEventListener('pointermove', event => {
+            if (drag) applyDungeonAutoSummaryPos(box, drag.left + event.clientX - drag.x, drag.top + event.clientY - drag.y);
+        });
+        const endDrag = () => {
+            if (!drag) return;
+            drag = null;
+            const rect = box.getBoundingClientRect();
+            localStorage.setItem(STORAGE_DUNGEON_AUTO_SUMMARY_POS, JSON.stringify({ left: Math.round(rect.left), top: Math.round(rect.top) }));
+        };
+        box.addEventListener('pointerup', endDrag);
+        box.addEventListener('pointercancel', endDrag);
+    }
+    window.addEventListener('resize', () => {
+        const box = document.querySelector('.script-dga-summary');
+        const pos = loadDungeonAutoSummaryPos();
+        if (box && pos) applyDungeonAutoSummaryPos(box, pos.left, pos.top);
+    });
+
     // Quadro fixo no canto inferior esquerdo: só aparece com o auto dungeon ligado (ou com uma corrida ainda em andamento após o Stop).
     function renderDungeonAutoSummary() {
         const plan = loadDungeonAutoPlan();
@@ -9160,7 +9242,8 @@ markAllBtn.addEventListener('click', () => {
         if (!box) {
             box = document.createElement('div');
             box.className = 'script-dga-summary';
-            box.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:8990;width:220px;box-sizing:border-box;padding:10px;background:#14222d;border:1px solid #1f3545;border-radius:7px;color:#e2e8f0;font-size:12px;box-shadow:0 6px 18px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:5px;';
+            box.title = 'Arraste para mover';
+            box.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:8990;width:220px;box-sizing:border-box;padding:10px;background:#14222d;border:1px solid #1f3545;border-radius:7px;color:#e2e8f0;font-size:12px;box-shadow:0 6px 18px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:5px;cursor:move;user-select:none;touch-action:none;';
 
             const title = document.createElement('b');
             title.textContent = 'Auto dungeon';
@@ -9176,7 +9259,7 @@ markAllBtn.addEventListener('click', () => {
             stopButton.type = 'button';
             stopButton.dataset.role = 'stop';
             stopButton.textContent = '■ Parar';
-            stopButton.style.cssText = 'margin-top:4px;padding:6px 8px;border-radius:5px;border:1px solid #7f1d1d;background:#3b1219;color:#fecaca;cursor:pointer;font-weight:700;';
+            stopButton.style.cssText = 'margin-top:6px;padding:10px 8px;border-radius:6px;border:1px solid #ef4444;background:#dc2626;color:#fff;cursor:pointer;font-weight:800;font-size:14px;letter-spacing:.3px;box-shadow:0 0 0 2px rgba(239,68,68,.3);';
             stopButton.addEventListener('click', () => {
                 stopDungeonAuto();
                 renderDungeonAutoSummary();
@@ -9186,6 +9269,9 @@ markAllBtn.addEventListener('click', () => {
 
             box.append(title, done, left, state, stopButton);
             document.body.appendChild(box);
+            const savedPos = loadDungeonAutoSummaryPos();
+            if (savedPos) applyDungeonAutoSummaryPos(box, savedPos.left, savedPos.top);
+            attachDungeonAutoSummaryDrag(box);
         }
 
         const { runs, keys } = countDungeonAutoRemainingRuns(plan);
@@ -9199,7 +9285,10 @@ markAllBtn.addEventListener('click', () => {
         const stopButton = box.querySelector('[data-role="stop"]');
         setDungeonAutoText(stopButton, plan.enabled ? '■ Parar' : 'Parando…');
         stopButton.disabled = !plan.enabled;
-        stopButton.style.opacity = plan.enabled ? '1' : '.5';
+        stopButton.style.cursor = plan.enabled ? 'pointer' : 'default';
+        stopButton.style.background = plan.enabled ? '#dc2626' : '#44403c';
+        stopButton.style.borderColor = plan.enabled ? '#ef4444' : '#57534e';
+        stopButton.style.color = plan.enabled ? '#fff' : '#d6d3d1';
     }
 
     // Painel só para o líder (dupla/trio ou solo). Em solo, sem a lista de equipe, fica logo abaixo do seletor de modo. Reconstrói só quando a categoria ou os estágios mudam, para não perder o foco dos inputs.

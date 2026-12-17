@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.6.1
+// @version      11.6.2
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -139,26 +139,12 @@ async function toggleNativePokemonLock(pokemonId, locked) {
         if (!cleanName) return;
         if (message?.success === false) return;
 
-        let changed = false;
-        if (!globalCaughtPokemonNames.has(cleanName)) {
-            globalCaughtPokemonNames.add(cleanName);
-            saveCaughtPokemonCache();
-            changed = true;
-        }
         // Fallback: se o catch-result trouxer o speciesId, resolve o nome pelo catálogo.
         const speciesId = Number(message?.speciesId ?? message?.pokeId ?? message?.pokemon?.speciesId ?? message?.data?.speciesId);
-        if (Number.isFinite(speciesId)) {
-            for (const [name, poke] of globalCreatureApiData.entries()) {
-                if (Number(poke?.speciesId ?? poke?.pokeId ?? poke?.id) === speciesId) {
-                    if (!globalCaughtPokemonNames.has(name)) {
-                        globalCaughtPokemonNames.add(name);
-                        saveCaughtPokemonCache();
-                        changed = true;
-                    }
-                    break;
-                }
-            }
-        }
+        const poke = Number.isFinite(speciesId)
+            ? globalCreatureList.find(p => Number(p?.speciesId ?? p?.pokeId ?? p?.id) === speciesId)
+            : null;
+        const changed = markPokemonCaught([cleanName, ...(poke ? getCreatureNameKeys(poke) : [])]);
 
         if (changed) {
             // 🔑 Invalida a assinatura para forçar re-render mesmo sem outros filtros mudarem.
@@ -645,7 +631,7 @@ async function toggleNativePokemonLock(pokemonId, locked) {
     const STORAGE_HA_DROPS = 'script_ha_drops_v1';
     const STORAGE_DEX_FILTER = 'script_dex_filter_v1';
     const STORAGE_DEX_SORT_VALUE = 'script_dex_sort_value_v1';
-    const STORAGE_CAUGHT_POKEMON = 'script_caught_pokemon_v1';
+    const LEGACY_STORAGE_CAUGHT_POKEMON = 'script_caught_pokemon_v1';
     const STORAGE_HUNT_BULK_BUY = 'script_hunt_bulk_buy_v1';
     const STORAGE_HUNT_SELL = 'script_hunt_sell_v1';
     const STORAGE_MARK_ENHANCEMENTS = 'script_mark_enhancements_v1';
@@ -911,9 +897,13 @@ function applyVisualPreferences() {
     let cachedLeaderPokemonName = '';
     let cachedLeaderPokemonTypes = [];
     const globalCreatureApiData = new Map();
+    // Lista completa: o creatures.json tem nomes repetidos (variantes Orre/Johto com pokeId próprio),
+    // e o Map acima guarda apenas uma entrada por nome.
+    let globalCreatureList = [];
     const globalItemApiData = new Map();
     const globalHuntMarkerData = new Map();
-    const globalCaughtPokemonNames = new Set(loadCaughtPokemonCache());
+    const globalCaughtPokemonNames = new Set();
+    localStorage.removeItem(LEGACY_STORAGE_CAUGHT_POKEMON);
     let mapMarkersLoadPromise = null;
     let itemDataLoadPromise = null;
 
@@ -1518,6 +1508,7 @@ function isNativeLocked(entry) {
                 const data = await response.json();
                 const creaturesList = Array.isArray(data) ? data : (data.creatures || []);
                 if (creaturesList.length > 0) {
+                    globalCreatureList = creaturesList;
                     const fetchedTypes = {};
                     creaturesList.forEach(poke => {
                         const pokeName = normalizePokemonName(poke.name || '');
@@ -3244,43 +3235,48 @@ html.script-dock-wrap .ah-panel {
     function setDexFilter(val) { localStorage.setItem(STORAGE_DEX_FILTER, val); }
     function isDexSortedByValue() { return localStorage.getItem(STORAGE_DEX_SORT_VALUE) === 'true'; }
     function setDexSortedByValue(val) { localStorage.setItem(STORAGE_DEX_SORT_VALUE, val ? 'true' : 'false'); }
-    function loadCaughtPokemonCache() {
-        try {
-            const parsed = JSON.parse(localStorage.getItem(STORAGE_CAUGHT_POKEMON) || '[]');
-            return Array.isArray(parsed) ? parsed : [];
-        } catch {
-            return [];
+    function markPokemonCaught(names) {
+        let changed = false;
+        for (const name of names) {
+            if (!name || globalCaughtPokemonNames.has(name)) continue;
+            globalCaughtPokemonNames.add(name);
+            changed = true;
         }
-    }
-    function saveCaughtPokemonCache() {
-        localStorage.setItem(STORAGE_CAUGHT_POKEMON, JSON.stringify([...globalCaughtPokemonNames]));
+        return changed;
     }
 
+    function getCreatureNameKeys(poke) {
+        return [poke?.name, poke?.slug, poke?.key, poke?.apiName, poke?.displayName]
+            .filter(Boolean)
+            .map(normalizePokemonName);
+    }
 
-    let caughtPokedexPromise = null;
+    let caughtPokedexSyncPromise = null;
     function loadCaughtPokedexData(force = false) {
-        if (!force && caughtPokedexPromise) return caughtPokedexPromise;
-        caughtPokedexPromise = gameApiRequest('/api/game/pokedex')
-            .then(payload => {
-                const species = Array.isArray(payload?.species) ? payload.species : [];
-                const caughtIds = new Set(species.filter(s => s?.caught).map(s => Number(s.id)));
-                let changed = false;
-                for (const [name, poke] of globalCreatureApiData.entries()) {
-                    const pokeId = Number(poke?.pokeId ?? poke?.id);
-                    if (Number.isFinite(pokeId) && caughtIds.has(pokeId) && !globalCaughtPokemonNames.has(name)) {
-                        globalCaughtPokemonNames.add(name);
-                        changed = true;
-                    }
-                }
-                if (changed) {
-                    saveCaughtPokemonCache();
-                    lastMapRenderSignature = '';
-                    buildSimpleList();
-                }
-            })
-            .catch(error => console.warn('⚠️ Falha ao carregar status de captura da Pokédex.', error))
-            .finally(() => { caughtPokedexPromise = null; });
-        return caughtPokedexPromise;
+        if (!force && caughtPokedexSyncPromise) return caughtPokedexSyncPromise;
+        const syncPromise = syncCaughtPokemonFromPokedex()
+            .finally(() => {
+                if (caughtPokedexSyncPromise === syncPromise) caughtPokedexSyncPromise = null;
+            });
+        caughtPokedexSyncPromise = syncPromise;
+        return syncPromise;
+    }
+
+    async function syncCaughtPokemonFromPokedex() {
+        try {
+            const payload = await gameApiRequest('/api/game/pokedex');
+            const species = Array.isArray(payload?.species) ? payload.species : [];
+            const caughtIds = new Set(species.filter(s => s?.caught).map(s => Number(s.id)));
+            const names = globalCreatureList
+                .filter(poke => caughtIds.has(Number(poke?.pokeId ?? poke?.id)))
+                .flatMap(getCreatureNameKeys);
+            if (markPokemonCaught(names)) {
+                lastMapRenderSignature = '';
+                buildSimpleList();
+            }
+        } catch (error) {
+            console.warn('⚠️ Falha ao carregar status de captura da Pokédex.', error);
+        }
     }
     function isHuntBulkBuyActive() { return localStorage.getItem(STORAGE_HUNT_BULK_BUY) !== 'false'; }
     function setHuntBulkBuyActive(val) { localStorage.setItem(STORAGE_HUNT_BULK_BUY, val ? 'true' : 'false'); }
@@ -5929,10 +5925,11 @@ html.script-dock-wrap .ah-panel {
             renderFoot();
         };
 
-        const setActiveTab = tab => {
+        const setActiveTab = async tab => {
             activeTab = tab;
             backdrop.querySelectorAll('.qdpt-tab[data-tab]').forEach(button => button.classList.toggle('on', button.dataset.tab === tab));
             render();
+            await loadTabData(tab);
         };
         const configureFamilyTabs = () => {
             familyTabs.innerHTML = '';
@@ -5950,7 +5947,14 @@ html.script-dock-wrap .ah-panel {
             const info = document.createElement('button');
             info.type = 'button';
             info.className = 'qdpt-tab';
-            const familyConfirmed = familyData?.type === 'family';
+            if (familyData === null) {
+                info.textContent = 'Família';
+                info.title = 'A consulta da família é feita somente ao abrir esta aba.';
+                info.addEventListener('click', () => loadTabData('family'));
+                familyTabs.appendChild(info);
+                return;
+            }
+            const familyConfirmed = familyData.type === 'family';
             info.textContent = familyConfirmed ? 'Sem família' : 'Família indisponível';
             info.title = familyConfirmed
                 ? 'As abas familiares aparecem somente para membros de uma família.'
@@ -5975,31 +5979,71 @@ html.script-dock-wrap .ah-panel {
             tab.addEventListener('click', () => setActiveTab(tab.dataset.tab));
         });
 
-        const refreshAll = async () => {
-            if (busy) return;
-            busy = true;
-            status.textContent = 'Atualizando Depósito...';
+        // Cada consulta roda uma vez e só quando a aba que precisa dela é aberta (ou atualizada).
+        const lazyOnce = loader => {
+            let pending = null;
+            const run = () => {
+                if (!pending) pending = loader().catch(error => { pending = null; throw error; });
+                return pending;
+            };
+            run.reset = () => { pending = null; };
+            return run;
+        };
+        const ensureSocket = async () => {
+            if (!await waitForGameSocket(5000)) throw new Error('WebSocket indisponível: Pokémon e família não puderam ser atualizados.');
+        };
+        const ensureLocks = lazyOnce(() => loadNativeLocks(true));
+        const ensureDepot = lazyOnce(async () => {
+            await ensureLocks();
+            depotData = await gameApiRequest('/api/game/depot');
+        });
+        const ensureInventory = lazyOnce(async () => {
+            await ensureSocket();
+            await refreshInventory();
+        });
+        const ensurePokes = lazyOnce(async () => {
+            await ensureSocket();
+            await ensureLocks();
+            await refreshPokemon();
+        });
+        const ensureFamily = lazyOnce(async () => {
+            await ensureSocket();
+            familyData = await requestDepotEvent('family', { type: 'family-get' });
+        });
+        const TAB_LOADERS = {
+            'items': [ensureDepot, ensureInventory],
+            'pokemon': [ensurePokes],
+            'breed': [ensurePokes],
+            'family': [ensureFamily],
+            'family-items': [ensureFamily, ensureInventory],
+            'family-pokemon': [ensureFamily, ensurePokes]
+        };
+        let pendingTabLoads = 0;
+        const loadTabData = async tab => {
+            pendingTabLoads += 1;
+            status.textContent = 'Carregando...';
             status.style.color = '';
             status.style.display = '';
             try {
-                [depotData] = await Promise.all([gameApiRequest('/api/game/depot'), loadNativeLocks(true)]);
-                if (!await waitForGameSocket(5000)) throw new Error('WebSocket indisponível: Pokémon e família não puderam ser atualizados.');
-                await refreshPokemon();
-                await refreshInventory();
-                familyData = await requestDepotEvent('family', { type: 'family-get' });
-                configureFamilyTabs();
-                status.style.display = 'none';
+                await Promise.all((TAB_LOADERS[tab] || []).map(load => load()));
+                if (pendingTabLoads === 1) status.style.display = 'none';
             } catch (error) {
                 status.textContent = `Não foi possível atualizar: ${error.message}`;
                 status.style.color = '#f56565';
                 status.style.display = '';
-                configureFamilyTabs();
             } finally {
-                busy = false;
+                pendingTabLoads -= 1;
+                configureFamilyTabs();
                 render();
             }
         };
-        backdrop.querySelector('.qdpt-refresh').addEventListener('click', refreshAll);
+        const refreshActiveTab = async () => {
+            if (busy) return;
+            ensureLocks.reset();
+            (TAB_LOADERS[activeTab] || []).forEach(load => load.reset());
+            await loadTabData(activeTab);
+        };
+        backdrop.querySelector('.qdpt-refresh').addEventListener('click', refreshActiveTab);
         const scheduleRender = () => {
             if (renderScheduled) return;
             renderScheduled = setTimeout(() => {
@@ -6026,7 +6070,7 @@ html.script-dock-wrap .ah-panel {
             scheduleRender();
         };
         gameEventListeners.add(onGameEvent);
-        await refreshAll();
+        await setActiveTab(activeTab);
     }
 
 // ============ NOVA LOJA UNIFICADA ============
@@ -6147,7 +6191,7 @@ const locale = getGameLanguage() === 'pt' ? 'pt-BR' : 'en-US';
         'sell-pokemon':  { icon: '🐾', title: 'Vender Pokémon',  subtitle: 'Selecione Pokémon do seu Box' }
     };
 
-function switchTab(tab) {
+async function switchTab(tab) {
     activeTab = tab;
     $$('.piw-shop-tab').forEach(t => t.classList.toggle('on', t.dataset.tab === tab));
     $$('.piw-tab-panel').forEach(p => { p.hidden = p.dataset.panel !== tab; });
@@ -6158,28 +6202,23 @@ function switchTab(tab) {
     const isSell = tab !== 'buy';
     footerActions.hidden = !isSell;
     markAllBtn.hidden = !isSell;
-    if (tab === 'buy') footerSummary.textContent = 'Clique numa quantidade para comprar';
-    else if (tab === 'sell-items') renderSellItems();
-    else renderSellPokemon();
-    updateMarkAllLabel();
+    if (tab === 'buy') {
+        footerSummary.textContent = 'Clique numa quantidade para comprar';
+        await renderBuyTab();
+    }
+    else if (tab === 'sell-items') await renderSellItems();
+    else await renderSellPokemon();
+    if (activeTab === tab) updateMarkAllLabel();
 }
 
     $$('.piw-shop-tab').forEach(tab => tab.addEventListener('click', () => switchTab(tab.dataset.tab)));
 
     // ---------- Carregar dados ----------
+    // Na abertura só o saldo é consultado; cada aba carrega o próprio dado ao ser aberta.
     try {
         ballCatalogPromise = null;
         markCatalogPromise = null;
-        const [shop, balls, inv, pokes] = await Promise.all([
-            loadMarkCatalog(),
-            loadBallCatalog().catch(() => ({})),
-            requestFreshGameEvent('inventory', 'inv-get', { timeoutMs: 3000, attempts: 2 }),
-            requestFreshGameEvent('pokes', 'pokes-get', { timeoutMs: 3000, attempts: 2 })
-        ]);
-        shopData = shop || {};
-        ballsData = balls || {};
-        inventory = inv || [];
-        pokemonList = pokes || [];
+        shopData = (await loadMarkCatalog()) || {};
         balanceEl.textContent = `💲 ${Number(shopData.gold || 0).toLocaleString(locale)}`;
     } catch (err) {
         $('.piw-shop-loading').textContent = `Falha ao carregar: ${err.message}`;
@@ -6191,17 +6230,34 @@ function switchTab(tab) {
     // ================================================================
     const buyPanel = $('[data-panel="buy"]');
     const buyGrid = buyPanel.querySelector('.piw-shop-grid');
-    buyPanel.querySelector('.piw-shop-loading').hidden = true;
-
-    const itemCounts = new Map((inventory || []).map(i => [String(i.itemId), Number(i.quantity) || 0]));
-    const ballCounts = ballsData.counts || {};
     const blockedBalls = new Set(['idle ball', 'master ball']);
+    let buyTabRendered = false;
 
-    const balls = (shopData.balls || []).filter(b => !blockedBalls.has(String(b.name).toLowerCase()));
-    const healItems = (shopData.items || []).filter(i =>
-        ['heal', 'revive'].includes(String(i.category || '').toLowerCase()) ||
-        /potion|revive/i.test(String(i.name || ''))
-    );
+    async function renderBuyTab() {
+        if (buyTabRendered) return;
+        const loading = buyPanel.querySelector('.piw-shop-loading');
+        loading.hidden = false;
+        try {
+            const [ballCatalog, inv] = await Promise.all([
+                loadBallCatalog().catch(() => ({})),
+                requestFreshGameEvent('inventory', 'inv-get', { timeoutMs: 3000, attempts: 2 })
+            ]);
+            ballsData = ballCatalog || {};
+            inventory = inv || [];
+        } catch (err) {
+            showWindowMessage($('.piw-shop-window'), `Falha ao carregar: ${err.message}`, true);
+            return;
+        } finally {
+            loading.hidden = true;
+        }
+
+        const itemCounts = new Map((inventory || []).map(i => [String(i.itemId), Number(i.quantity) || 0]));
+        const ballCounts = ballsData.counts || {};
+        const balls = (shopData.balls || []).filter(b => !blockedBalls.has(String(b.name).toLowerCase()));
+        const healItems = (shopData.items || []).filter(i =>
+            ['heal', 'revive'].includes(String(i.category || '').toLowerCase()) ||
+            /potion|revive/i.test(String(i.name || ''))
+        );
 
     function renderProductCard(product, kind, owned) {
         const isBall = kind === 'ball';
@@ -6288,6 +6344,8 @@ function switchTab(tab) {
     }
 
     buyGrid.remove(); // remove o grid vazio placeholder
+        buyTabRendered = true;
+    }
 
     // ================================================================
     // ABA 2: VENDER ITENS
@@ -6477,8 +6535,14 @@ function sortSellItemRows() {
 
     const activeQualities = new Set(pokeQualityBtns.map(b => b.dataset.quality));
 
-    function renderSellPokemon() {
+    let pokemonListLoaded = false;
+    async function renderSellPokemon() {
         const loading = sellPokePanel.querySelector('.piw-shop-loading');
+        if (!pokemonListLoaded) {
+            loading.hidden = false;
+            pokemonList = await requestFreshGameEvent('pokes', 'pokes-get', { timeoutMs: 3000, attempts: 2 }) || [];
+            pokemonListLoaded = true;
+        }
         pokeListEl.innerHTML = '';
         const sellable = (pokemonList || []).filter(p => !p.team && !p.starter && Number(p.sellValue) > 0);
         if (!sellable.length) {
@@ -6708,7 +6772,7 @@ markAllBtn.addEventListener('click', () => {
         updateSellPokeSummary();
     }
    });
-    switchTab(activeTab);
+    await switchTab(activeTab);
 }
 
     function getMarketListings(payload) {

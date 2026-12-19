@@ -26,6 +26,7 @@
     const gameEventWaiters = new Map();
     const gameEventListeners = new Set();
     const trackedGameSockets = new WeakSet();
+    const pokemonChunksBySocket = new WeakMap();
     let lastSocketMessageAt = Date.now();
     let lastHuntSocketActivityAt = Date.now();
     let lastAutoReconnectAt = 0;
@@ -164,6 +165,29 @@ async function toggleNativePokemonLock(pokemonId, locked) {
             return;
         }
         lastSocketMessageAt = Date.now();
+        if (message?.type === 'pokes-chunk') {
+            const gen = Number(message.gen);
+            const seq = Number(message.seq);
+            const total = Number(message.total);
+            if (!Number.isSafeInteger(gen) || !Number.isSafeInteger(seq) || !Number.isSafeInteger(total)
+                || total < 1 || seq < 0 || seq >= total || !Array.isArray(message.list)) {
+                console.warn('Bloco de Pokémon inválido recebido do jogo.');
+                return;
+            }
+            let chunks = pokemonChunksBySocket.get(socket);
+            if (!chunks || chunks.gen !== gen || chunks.total !== total) {
+                chunks = { gen, total, parts: new Map() };
+                pokemonChunksBySocket.set(socket, chunks);
+            }
+            chunks.parts.set(seq, message.list);
+            if (chunks.parts.size !== total) return;
+            const list = [];
+            for (let i = 0; i < total; i += 1) list.push(...chunks.parts.get(i));
+            pokemonChunksBySocket.delete(socket);
+            message = { type: 'pokes', list };
+        } else if (message?.type === 'pokes') {
+            pokemonChunksBySocket.delete(socket);
+        }
         const huntMessage = isHuntSocketMessage(message);
         if (huntMessage || GAME_SOCKET_MESSAGE_TYPES.has(String(message?.type || ''))) {
             gameSocket = socket;
@@ -591,7 +615,7 @@ async function toggleNativePokemonLock(pokemonId, locked) {
         });
     }
 
-    function requestDepotEvent(type, request, timeoutMs = 5000) {
+    function requestDepotEvent(type, request, timeoutMs = 5000, timeoutMessage = 'O servidor não respondeu. Atualize o Depot antes de tentar novamente.') {
         return new Promise((resolve, reject) => {
             let timer;
             const remove = (eventType, waiter) => {
@@ -610,7 +634,7 @@ async function toggleNativePokemonLock(pokemonId, locked) {
             const onError = message => finish(new Error(message?.message || 'O servidor recusou a operação.'));
             gameEventWaiters.set(type, [...(gameEventWaiters.get(type) || []), onMessage]);
             gameEventWaiters.set('error', [...(gameEventWaiters.get('error') || []), onError]);
-            timer = setTimeout(() => finish(new Error('O servidor não respondeu. Atualize o Depot antes de tentar novamente.')), timeoutMs);
+            timer = setTimeout(() => finish(new Error(timeoutMessage)), timeoutMs);
             if (!sendGameMessage(request)) finish(new Error('WebSocket do jogo indisponível.'));
         });
     }
@@ -6163,6 +6187,7 @@ async function showPortableShop(initialTab = 'buy') {
 
     const $ = sel => backdrop.querySelector(sel);
     const $$ = sel => Array.from(backdrop.querySelectorAll(sel));
+    $$('.piw-shop-tab').forEach(tab => { tab.disabled = true; });
     const iconEl = $('[data-icon]');
     const titleEl = $('[data-title]');
     const subtitleEl = $('[data-subtitle]');
@@ -6210,8 +6235,6 @@ async function switchTab(tab) {
     else await renderSellPokemon();
     if (activeTab === tab) updateMarkAllLabel();
 }
-
-    $$('.piw-shop-tab').forEach(tab => tab.addEventListener('click', () => switchTab(tab.dataset.tab)));
 
     // ---------- Carregar dados ----------
     // Na abertura só o saldo é consultado; cada aba carrega o próprio dado ao ser aberta.
@@ -6536,15 +6559,41 @@ function sortSellItemRows() {
     const activeQualities = new Set(pokeQualityBtns.map(b => b.dataset.quality));
 
     let pokemonListLoaded = false;
+    let pokemonLoadPromise = null;
     async function renderSellPokemon() {
         const loading = sellPokePanel.querySelector('.piw-shop-loading');
         if (!pokemonListLoaded) {
             loading.hidden = false;
-            pokemonList = await requestFreshGameEvent('pokes', 'pokes-get', { timeoutMs: 3000, attempts: 2 }) || [];
-            pokemonListLoaded = true;
+            loading.textContent = 'Carregando Pokémon…';
+            pokeListEl.innerHTML = '';
+            if (activeTab === 'sell-pokemon') {
+                submitBtn.disabled = true;
+                footerSummary.textContent = 'Carregando Pokémon…';
+            }
+            try {
+                if (!pokemonLoadPromise) {
+                    pokemonLoadPromise = requestDepotEvent('pokes', { type: 'pokes-get' }, 15000,
+                        'O servidor demorou para responder. Tente carregar novamente.')
+                        .finally(() => { pokemonLoadPromise = null; });
+                }
+                const response = await pokemonLoadPromise;
+                if (!Array.isArray(response.list)) throw new Error('Resposta de Pokémon inválida.');
+                pokemonList = response.list;
+                pokemonListLoaded = true;
+            } catch (error) {
+                loading.textContent = `Falha ao carregar Pokémon: ${error.message} `;
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.textContent = 'Tentar novamente';
+                retry.addEventListener('click', renderSellPokemon);
+                loading.appendChild(retry);
+                if (activeTab === 'sell-pokemon') footerSummary.textContent = 'Não foi possível carregar Pokémon.';
+                return;
+            }
         }
         pokeListEl.innerHTML = '';
-        const sellable = (pokemonList || []).filter(p => !p.team && !p.starter && Number(p.sellValue) > 0);
+        const sellable = pokemonList.filter(p => !p.team && !p.starter && !p.shiny && !p.listed
+            && !p.breedingBox && !p.auras?.length && Number(p.sellValue) > 0);
         if (!sellable.length) {
             loading.hidden = true;
             pokeListEl.innerHTML = '<div class="piw-shop-empty">Nenhum Pokémon vendável.</div>';
@@ -6647,6 +6696,7 @@ function sortSellItemRows() {
     }
 
     function updateSellPokeSummary() {
+        if (activeTab !== 'sell-pokemon') return;
         const checks = Array.from(pokeListEl.querySelectorAll('.piw-sell-check:checked'));
         const total = checks.reduce((sum, c) => sum + Number(c.closest('.piw-sell-row').dataset.value || 0), 0);
         footerSummary.textContent = `${checks.length} Pokémon selecionado(s) · 💲 ${total.toLocaleString(locale)}`;
@@ -6734,17 +6784,12 @@ async function submitSellPokemon() {
         balanceEl.textContent = `💲 ${shopData.gold.toLocaleString(locale)}`;
         rows.forEach(r => r.remove());
         showWindowMessage($('.piw-shop-window'), `Venda concluída: +💲 ${Number(result.goldGained || 0).toLocaleString(locale)}`);
-        sendGameMessage({ type: 'pokes-get' });
-        // Recarrega a lista para refletir o servidor
-        await new Promise(r => setTimeout(r, 400));
-        pokemonList = await requestFreshGameEvent('pokes', 'pokes-get', { timeoutMs: 3000, attempts: 2 });
-        renderSellPokemon();
-        updateSellPokeSummary();
+        pokemonListLoaded = false;
+        await renderSellPokemon();
     } catch (err) {
         showWindowMessage($('.piw-shop-window'), `Falha: ${err.message}`, true);
     } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Vender Pokémon';
+        if (activeTab === 'sell-pokemon' && pokemonListLoaded) updateSellPokeSummary();
     }
 }
 function updateMarkAllLabel() {
@@ -6772,6 +6817,10 @@ markAllBtn.addEventListener('click', () => {
         updateSellPokeSummary();
     }
    });
+    $$('.piw-shop-tab').forEach(tab => {
+        tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+        tab.disabled = false;
+    });
     await switchTab(activeTab);
 }
 

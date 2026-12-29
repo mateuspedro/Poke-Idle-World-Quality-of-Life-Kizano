@@ -3817,10 +3817,20 @@ html.script-dock-wrap .ah-panel {
 
     // Timestamp (ms) em que o próximo resgate fica disponível, lido do contador "Disponível em" do jogo.
     const DAILY_GIFT_NEXT_KEY = 'qql.dailyGift.nextAt';
+    const DAILY_GIFT_COMPLETED_MONTH_KEY = 'qql.dailyGift.completedMonth';
+    const dailyGiftDialogMonths = new WeakMap();
+
+    function getDailyGiftMonth() {
+        return new Date().toISOString().slice(0, 7);
+    }
+
+    function isDailyGiftMonthComplete() {
+        return localStorage.getItem(DAILY_GIFT_COMPLETED_MONTH_KEY) === getDailyGiftMonth();
+    }
 
     function isDailyGiftPending() {
         const nextAt = Number(localStorage.getItem(DAILY_GIFT_NEXT_KEY));
-        return !nextAt || Date.now() >= nextAt;
+        return !isDailyGiftMonthComplete() && (!nextAt || Date.now() >= nextAt);
     }
 
     function updateDailyGiftButton() {
@@ -3828,7 +3838,9 @@ html.script-dock-wrap .ah-panel {
         if (!button) return;
         const pending = isDailyGiftPending();
         button.classList.toggle('is-pending', pending);
-        const title = pending ? 'Daily Gift — ainda não resgatado' : 'Daily Gift — já resgatado hoje';
+        const title = isDailyGiftMonthComplete()
+            ? 'Daily Gift — calendário do mês concluído'
+            : pending ? 'Daily Gift — ainda não resgatado' : 'Daily Gift — já resgatado hoje';
         if (button.title !== title) button.title = title;
     }
 
@@ -3855,11 +3867,29 @@ html.script-dock-wrap .ah-panel {
         return ((Number(days) * 24 + Number(hours)) * 60 + Number(minutes)) * 60000 + Number(seconds) * 1000;
     }
 
-    // Com o resgate de hoje feito, o jogo desabilita todos os dias e mostra "Disponível em HH:MM:SS".
-    // Sem esse contador e com um dia habilitado, a recompensa ainda está para ser pega.
+    // O calendário concluído não tem contador; seus dias aparecem todos como coletados.
     function syncDailyGiftFromWindow() {
         const dialog = document.querySelector('[role="dialog"][aria-label="Daily Gift"]');
         if (!dialog) return;
+
+        const days = Array.from(dialog.querySelectorAll('.dg-cell'));
+        if (days.length && dialog.querySelector('.dg-hero-done') && days.every(day => day.classList.contains('claimed'))) {
+            if (!dailyGiftDialogMonths.has(dialog)) dailyGiftDialogMonths.set(dialog, getDailyGiftMonth());
+            const completedMonth = dailyGiftDialogMonths.get(dialog);
+            if (completedMonth === getDailyGiftMonth() && localStorage.getItem(DAILY_GIFT_COMPLETED_MONTH_KEY) !== completedMonth) {
+                localStorage.setItem(DAILY_GIFT_COMPLETED_MONTH_KEY, completedMonth);
+                updateDailyGiftButton();
+            }
+            return;
+        }
+
+        if (days.length) {
+            dailyGiftDialogMonths.delete(dialog);
+            if (localStorage.getItem(DAILY_GIFT_COMPLETED_MONTH_KEY)) {
+                localStorage.removeItem(DAILY_GIFT_COMPLETED_MONTH_KEY);
+                updateDailyGiftButton();
+            }
+        }
 
         const countdown = dialog.querySelector('.dg-wait-clock');
         if (countdown) {

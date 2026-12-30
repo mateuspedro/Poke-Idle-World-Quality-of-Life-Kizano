@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.6.2
+// @version      11.6.3
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -8107,6 +8107,16 @@ markAllBtn.addEventListener('click', () => {
         return (hours * 3600) + (minutes * 60) + seconds;
     }
 
+    function readPotionAnalyzer(supplyText, timeText) {
+        const match = String(supplyText || '').match(/(?:^|[·(\s])(\d[\d.,\s]*)\s+potions?\b/i);
+        if (!match) return null;
+        const count = Number(match[1].replace(/[.,\s]/g, ''));
+        const seconds = parseHuntDuration(timeText);
+        return Number.isSafeInteger(count) && count >= 0
+            ? { count, seconds, perHour: seconds > 0 ? count * 3600 / seconds : null }
+            : null;
+    }
+
     function getCurrentHuntLocation() {
         const location = document.querySelector('.phud-tloc')?.textContent?.trim() || '';
         const parts = location.split(/[·•]/).map(part => part.trim()).filter(Boolean);
@@ -8525,6 +8535,20 @@ markAllBtn.addEventListener('click', () => {
         } else if (isNewActionArea) {
             haWindow.prepend(actionArea);
         }
+
+        let potionPanel = haWindow.querySelector('.ha-script-potions');
+        if (!potionPanel) {
+            potionPanel = document.createElement('div');
+            potionPanel.className = 'ha-script-potions';
+            potionPanel.style.cssText = 'margin:4px 8px;padding:7px 9px;border:1px solid #263b4c;border-radius:6px;color:#dce7f1;font-size:12px;';
+            actionArea.after(potionPanel);
+        }
+        const potions = readPotionAnalyzer(supplyCard?.textContent, timeText);
+        const potionText = potions
+            ? `🧪 Potions: ${formatNumber(potions.count)} usadas · ${potions.perHour === null ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(potions.perHour)} /h`
+            : '🧪 Potions: dados indisponíveis';
+        if (potionPanel.textContent !== potionText) potionPanel.textContent = potionText;
+        potionPanel.title = 'Média aproximada: potions usadas divididas pelo tempo mostrado pelo Hunt Analyzer.';
     }
 
     function enhanceInventoryWindow() {

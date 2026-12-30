@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Poke Idle World - Quality of Life (PIW-QOL) - KizaniN
 // @namespace    http://tampermonkey.net/
-// @version      11.6.3
+// @version      11.7.0
 // @description  Mercado e Depot fora das hunts, retorno rápido à cidade, buscas de itens e auto-reconnect resiliente.
 // @author       KizaniN
 // @match        https://poke.idleworld.online/play*
@@ -2348,7 +2348,8 @@ function isNativeLocked(entry) {
             border-radius: 8px !important;
         }
 
-        .ha-script-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin: 0; padding: 8px; border-bottom: 1px solid #1b3040; }
+        .ha-script-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; margin: 0; padding: 8px; border-bottom: 1px solid #1b3040; }
+        .ha-script-potions { margin: 4px 8px; padding: 8px 10px; border: 1px solid #273f52; border-radius: 6px; background: #13232e; color: #dce7f1; font-size: 12px; line-height: 1.6; white-space: pre-line; flex-shrink: 0; }
         .ha-sbtn { background: #1a2d3a; color: #a0aec0; border: 1px solid #273f52; border-radius: 6px; padding: 6px 4px; font-size: 11px; cursor: pointer; transition: all 0.15s ease; text-align: center; font-weight: bold; display: flex; align-items: center; justify-content: center; gap: 4px; }
         .ha-sbtn:hover { background: #3182ce; color: #fff; border-color: #3182ce; }
         .ha-catch-stats { display: block; width: 100%; text-align: center; margin-top: 4px; }
@@ -8522,8 +8523,21 @@ markAllBtn.addEventListener('click', () => {
             compareBtn.type = 'button';
             compareBtn.addEventListener('click', showCompareModal);
 
+            const potionBtn = document.createElement('button');
+            potionBtn.className = 'ha-sbtn btn-show-potions';
+            potionBtn.innerHTML = '🧪 Potions';
+            potionBtn.type = 'button';
+            potionBtn.addEventListener('click', () => {
+                const panel = haWindow.querySelector('.ha-script-potions');
+                if (!panel) return;
+                const show = panel.style.display === 'none';
+                panel.style.display = show ? '' : 'none';
+                localStorage.setItem('qql_ha_potions', String(show));
+            });
+
             actionArea.appendChild(toggleBtn);
             actionArea.appendChild(dropBtn);
+            actionArea.appendChild(potionBtn);
             if (preferenceEnabled(STORAGE_COMPARE_WINDOW)) actionArea.appendChild(compareBtn);
         }
         if (!preferenceEnabled(STORAGE_COMPARE_WINDOW)) actionArea.querySelector('.btn-compare')?.remove();
@@ -8540,13 +8554,14 @@ markAllBtn.addEventListener('click', () => {
         if (!potionPanel) {
             potionPanel = document.createElement('div');
             potionPanel.className = 'ha-script-potions';
-            potionPanel.style.cssText = 'margin:4px 8px;padding:7px 9px;border:1px solid #263b4c;border-radius:6px;color:#dce7f1;font-size:12px;';
+            potionPanel.style.display = localStorage.getItem('qql_ha_potions') === 'false' ? 'none' : '';
             actionArea.after(potionPanel);
         }
         const potions = readPotionAnalyzer(supplyCard?.textContent, timeText);
+        const potionTitle = locName ? `🧪 Potions — ${locName}` : '🧪 Potions';
         const potionText = potions
-            ? `🧪 Potions: ${formatNumber(potions.count)} usadas · ${potions.perHour === null ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(potions.perHour)} /h`
-            : '🧪 Potions: dados indisponíveis';
+            ? `${potionTitle}\n${formatNumber(potions.count)} usadas · ${potions.perHour === null ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(potions.perHour)} /h\nTempo da sessão: ${timeText}`
+            : `${potionTitle}\ndados indisponíveis`;
         if (potionPanel.textContent !== potionText) potionPanel.textContent = potionText;
         potionPanel.title = 'Média aproximada: potions usadas divididas pelo tempo mostrado pelo Hunt Analyzer.';
     }
